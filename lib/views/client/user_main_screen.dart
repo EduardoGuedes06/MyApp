@@ -5,7 +5,7 @@ import 'client_home.dart';
 import 'cart_view.dart';
 import 'order_history_view.dart';
 import 'user_profile_page.dart';
-import 'addresses_view.dart'; // Importação da tela de endereços
+import 'addresses_view.dart';
 
 class UserMainScreen extends StatefulWidget {
   final int initialIndex;
@@ -21,7 +21,6 @@ class _UserMainScreenState extends State<UserMainScreen>
   late int _currentIndex;
   final MockService _service = MockService();
 
-  // Controlador para o efeito pulsante da notificação
   late AnimationController _animController;
   late Animation<double> _opacityAnim;
 
@@ -29,7 +28,6 @@ class _UserMainScreenState extends State<UserMainScreen>
   final Color darkBg = const Color(0xFF121212);
   final Color surfaceDark = const Color(0xFF1E1E1E);
 
-  // Lista de páginas do Menu (Carrinho entrou no lugar da Busca)
   final List<Widget> _pages = [
     const ClientHome(),
     const CartView(),
@@ -42,7 +40,6 @@ class _UserMainScreenState extends State<UserMainScreen>
     super.initState();
     _currentIndex = widget.initialIndex;
 
-    // Configuração da animação pulsante (Loop infinito)
     _animController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
@@ -67,41 +64,63 @@ class _UserMainScreenState extends State<UserMainScreen>
         centerTitle: true,
         automaticallyImplyLeading: false,
 
-        // --- ENDEREÇO CLICÁVEL ---
-        title: GestureDetector(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AddressesView()),
+        // --- ENDEREÇO DINÂMICO (LIGADO AO MOCK) ---
+        title: StreamBuilder<void>(
+          stream: _service.userDataStream,
+          builder: (context, snapshot) {
+            final ends = _service.obterMeusEnderecos();
+            String displayAddress = "Cadastre endereço";
+
+            if (ends.isNotEmpty) {
+              final selected = ends.firstWhere(
+                (e) => e['selecionado'] == true,
+                orElse: () => ends.first,
+              );
+              displayAddress = selected['titulo'];
+            }
+
+            return GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddressesView()),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.location_on, color: primaryGold, size: 14),
+                    const SizedBox(width: 6),
+                    Text(
+                      displayAddress,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down,
+                      color: primaryGold,
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ),
             );
           },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.location_on, color: primaryGold, size: 14),
-                const SizedBox(width: 6),
-                const Text(
-                  "Sudoeste, Quadra 102",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.keyboard_arrow_down, color: primaryGold, size: 16),
-              ],
-            ),
-          ),
         ),
 
-        // --- NOTIFICAÇÃO PULSANTE ---
         actions: [
           Stack(
             alignment: Alignment.center,
@@ -111,27 +130,35 @@ class _UserMainScreenState extends State<UserMainScreen>
                 color: Colors.white,
                 onPressed: () => _showNotifications(context),
               ),
-              Positioned(
-                right: 12,
-                top: 13,
-                child: FadeTransition(
-                  opacity: _opacityAnim, // Aplica o piscar
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Colors.redAccent,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.red,
-                          blurRadius: 4,
-                          spreadRadius: 1,
+              // --- PONTO VERMELHO SÓ APARECE SE HOUVER NOTIFICAÇÕES ---
+              StreamBuilder<void>(
+                stream: _service.userDataStream,
+                builder: (context, snapshot) {
+                  if (_service.obterMinhasNotificacoes().isEmpty)
+                    return const SizedBox.shrink();
+                  return Positioned(
+                    right: 12,
+                    top: 13,
+                    child: FadeTransition(
+                      opacity: _opacityAnim,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: Colors.redAccent,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.red,
+                              blurRadius: 4,
+                              spreadRadius: 1,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ],
           ),
@@ -141,7 +168,6 @@ class _UserMainScreenState extends State<UserMainScreen>
 
       body: IndexedStack(index: _currentIndex, children: _pages),
 
-      // --- MENU INFERIOR ---
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           border: Border(
@@ -165,12 +191,10 @@ class _UserMainScreenState extends State<UserMainScreen>
               label: "Início",
             ),
 
-            // ÍCONE DO CARRINHO COM BADGE
             BottomNavigationBarItem(
               icon: StreamBuilder<List<Order>>(
                 stream: _service.ordersStream,
                 builder: (context, snapshot) {
-                  // O contador é baseado na lista temporária do serviço
                   final count = _service.carrinhoTemporario.length;
                   return Stack(
                     clipBehavior: Clip.none,
@@ -235,50 +259,67 @@ class _UserMainScreenState extends State<UserMainScreen>
         minChildSize: 0.4,
         maxChildSize: 0.9,
         expand: false,
-        builder: (_, controller) => Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.all(20),
-              child: Text(
-                "CENTRAL DE NOTIFICAÇÕES",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1,
+        builder: (_, controller) => StreamBuilder<void>(
+          stream: _service.userDataStream,
+          builder: (context, snapshot) {
+            final notifs = _service.obterMinhasNotificacoes();
+
+            return Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-              ),
-            ),
-            const Divider(color: Colors.white10, height: 1),
-            Expanded(
-              child: ListView(
-                controller: controller,
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _buildNotifItem(
-                    Icons.pix,
-                    "Pagamento Confirmado",
-                    "Seu pedido foi aprovado.",
-                    "14:30",
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    "CENTRAL DE NOTIFICAÇÕES",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
                   ),
-                  _buildNotifItem(
-                    Icons.local_shipping,
-                    "Saiu para entrega",
-                    "O entregador está a caminho.",
-                    "15:00",
-                  ),
-                ],
-              ),
-            ),
-          ],
+                ),
+                const Divider(color: Colors.white10, height: 1),
+                Expanded(
+                  child: notifs.isEmpty
+                      ? const Center(
+                          child: Text(
+                            "Nenhuma notificação.",
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: controller,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: notifs.length,
+                          itemBuilder: (ctx, i) {
+                            final n = notifs[i];
+                            IconData iconData = Icons.notifications;
+                            if (n['icone'] == 'pix') iconData = Icons.pix;
+                            if (n['icone'] == 'timer') iconData = Icons.timer;
+                            if (n['icone'] == 'check')
+                              iconData = Icons.check_circle;
+                            if (n['icone'] == 'promo') iconData = Icons.star;
+
+                            return _buildNotifItem(
+                              iconData,
+                              n['titulo'],
+                              n['corpo'],
+                              n['hora'],
+                            );
+                          },
+                        ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

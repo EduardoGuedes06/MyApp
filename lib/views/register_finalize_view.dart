@@ -18,21 +18,36 @@ class _RegisterFinalizeViewState extends State<RegisterFinalizeView> {
   final Color darkBg = const Color(0xFF121212);
   final Color surfaceDark = const Color(0xFF1E1E1E);
 
+  @override
+  void dispose() {
+    _codeController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
   void _finalizar() {
     final codigo = _codeController.text.trim();
     final email = _emailController.text.trim().toLowerCase();
     final senha = _passwordController.text;
 
-    // No MockService, precisamos ter o validarCodigo e finalizarCadastro
+    if (email.isEmpty || senha.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Preencha todos os campos.")),
+      );
+      return;
+    }
+
     if (_service.validarCodigo(codigo)) {
       _service.finalizarCadastro(email, senha, codigo);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Conta ativada com sucesso! Bem-vindo à BioHearth."),
+          content: Text("Conta ativada com sucesso! Bem-vindo."),
           backgroundColor: Colors.green,
         ),
       );
+
       Navigator.pop(context); // Volta para o login
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

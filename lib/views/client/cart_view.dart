@@ -15,7 +15,6 @@ class _CartViewState extends State<CartView> {
   final Color primaryGold = const Color(0xFFD4AF37);
   final Color surfaceDark = const Color(0xFF1E1E1E);
 
-  // Calcula o total somando (Preço * Quantidade) de cada item
   double get _total => _service.carrinhoTemporario.fold(
     0,
     (sum, item) =>
@@ -25,12 +24,9 @@ class _CartViewState extends State<CartView> {
   void _removerItem(int index) {
     setState(() {
       _service.carrinhoTemporario.removeAt(index);
-
-      // Notifica a stream para atualizar o badge e a tela
       if (_service.carrinhoTemporario.isEmpty) {
         _service.limparCarrinho();
       } else {
-        // Truque para forçar atualização da stream
         _service.adicionarAoCarrinho(
           _service.carrinhoTemporario[0]['product'],
           0,
@@ -42,6 +38,24 @@ class _CartViewState extends State<CartView> {
   void _processarCheckout() {
     if (_service.carrinhoTemporario.isEmpty) return;
 
+    // 1. VERIFICAÇÃO DE ENDEREÇO SELECIONADO
+    final enderecos = _service.obterMeusEnderecos();
+    if (enderecos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Cadastre um endereço antes de finalizar!"),
+        ),
+      );
+      return;
+    }
+
+    // Pega o endereço ativo para o pedido
+    final enderecoAtivo = enderecos.firstWhere(
+      (e) => e['selecionado'] == true,
+      orElse: () => enderecos.first,
+    );
+
+    // 2. TRAVA DE PEDIDO ATIVO
     if (_service.possuiPedidoAtivo()) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -64,7 +78,8 @@ class _CartViewState extends State<CartView> {
       return;
     }
 
-    _service.criarPedido("Sudoeste, Quadra 102");
+    // 3. CRIA PEDIDO COM ENDEREÇO REAL DO BANCO
+    _service.criarPedido("${enderecoAtivo['titulo']}: ${enderecoAtivo['rua']}");
 
     Navigator.push(
       context,
@@ -74,20 +89,16 @@ class _CartViewState extends State<CartView> {
 
   @override
   Widget build(BuildContext context) {
-    // Usamos StreamBuilder para que a tela atualize sempre que o carrinho mudar
     return StreamBuilder<List<Order>>(
       stream: _service.ordersStream,
       builder: (context, snapshot) {
         final itens = _service.carrinhoTemporario;
 
-        // ESTADO VAZIO (Corrigido para ficar centralizado)
         if (itens.isEmpty) {
           return SizedBox.expand(
-            // Ocupa toda a tela
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment:
-                  CrossAxisAlignment.center, // Centraliza horizontalmente
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Icon(
                   Icons.shopping_cart_outlined,
@@ -104,10 +115,8 @@ class _CartViewState extends State<CartView> {
           );
         }
 
-        // CONTEÚDO DO CARRINHO
         return Column(
           children: [
-            // LISTA DE PRODUTOS
             Expanded(
               child: ListView.separated(
                 padding: const EdgeInsets.all(16),
@@ -118,7 +127,6 @@ class _CartViewState extends State<CartView> {
                   final product = item['product'] as Product;
                   final qty = item['qty'] as int;
 
-                  // Evita exibir itens fantasmas com qtd 0 (usados apenas para notificar stream)
                   if (qty == 0) return const SizedBox.shrink();
 
                   return Dismissible(
@@ -193,8 +201,6 @@ class _CartViewState extends State<CartView> {
                 },
               ),
             ),
-
-            // RODAPÉ (TOTAL + BOTÃO)
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(

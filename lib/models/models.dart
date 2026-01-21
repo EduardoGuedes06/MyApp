@@ -1,11 +1,11 @@
 enum OrderStatus {
-  pendingPix, // Aguardando confirmação do Pix pelo usuário
-  waitingAdmin, // Pago, aguardando Admin analisar localização e dados
-  waitingSeller, // Aprovado pelo Admin, aguardando um Entregador aceitar
-  waitingAdminDoc, // Entregador aceitou, aguardando aprovação final (duplo controle)
-  inTransit, // Em curso de entrega
-  delivered, // Finalizado (confirmado por ambos)
-  rejected, // Recusado (pelo Admin ou por falha na logística)
+  pendingPix,
+  waitingAdmin,
+  waitingSeller,
+  waitingAdminDoc,
+  inTransit,
+  delivered,
+  rejected,
 }
 
 class Product {
@@ -13,7 +13,7 @@ class Product {
   final String realName;
   final String disguisedName;
   final double price;
-  final String description; // Nova: Para a página de detalhes
+  final String description;
 
   Product({
     required this.id,
@@ -25,22 +25,31 @@ class Product {
   });
 }
 
+class OrderItem {
+  final Product product;
+  final int quantity;
+
+  OrderItem({required this.product, required this.quantity});
+
+  double get total => product.price * quantity;
+}
+
 class Order {
   final String id;
   final String userId;
-  final Product product;
+  final List<OrderItem> items;
   final DateTime createdAt;
   OrderStatus status;
-  final String userLocation; // CEP ou Coordenada do cliente
-  String? sellerId; // Quem pegou a entrega
-  bool userConfirmed; // Usuário marcou como finalizado
-  bool sellerConfirmed; // Entregador marcou como finalizado
-  bool isReissue; // Marcar se é uma segunda tentativa após rejeição
+  final String userLocation;
+  String? sellerId;
+  bool userConfirmed;
+  bool sellerConfirmed;
+  bool isReissue;
 
   Order({
     required this.id,
     required this.userId,
-    required this.product,
+    required this.items,
     required this.createdAt,
     this.status = OrderStatus.pendingPix,
     required this.userLocation,
@@ -49,4 +58,6 @@ class Order {
     this.sellerConfirmed = false,
     this.isReissue = false,
   });
+
+  double get totalAmount => items.fold(0, (sum, item) => sum + item.total);
 }

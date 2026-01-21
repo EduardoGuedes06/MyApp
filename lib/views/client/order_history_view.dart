@@ -11,7 +11,6 @@ class OrderHistoryView extends StatelessWidget {
     const Color primaryGold = Color(0xFFD4AF37);
     const Color surfaceDark = Color(0xFF1E1E1E);
 
-    // REMOVIDO SCAFFOLD E APPBAR
     return StreamBuilder<List<Order>>(
       stream: service.ordersStream,
       initialData: service.obterMeusPedidos(),
@@ -23,9 +22,16 @@ class OrderHistoryView extends StatelessWidget {
 
         if (myOrders.isEmpty) {
           return const Center(
-            child: Text(
-              "Você ainda não realizou pedidos.",
-              style: TextStyle(color: Colors.grey),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.history, size: 60, color: Colors.white10),
+                SizedBox(height: 16),
+                Text(
+                  "Você ainda não realizou pedidos.",
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ],
             ),
           );
         }
@@ -101,11 +107,12 @@ class OrderHistoryView extends StatelessWidget {
                 Icon(Icons.bolt, size: 16, color: Colors.black),
                 SizedBox(width: 8),
                 Text(
-                  "PEDIDO EM ANDAMENTO",
+                  "ACOMPANHAMENTO ATIVO",
                   style: TextStyle(
                     color: Colors.black,
                     fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                    fontSize: 11,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ],
@@ -127,12 +134,27 @@ class OrderHistoryView extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
+                // Lista todos os itens do pedido no card de destaque
+                ...order.items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      "${item.quantity}x ${item.product.disguisedName}",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Text(
-                  order.product.disguisedName,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
+                  "TOTAL: R\$ ${order.totalAmount.toStringAsFixed(2)}",
+                  style: TextStyle(
+                    color: gold,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -143,9 +165,13 @@ class OrderHistoryView extends StatelessWidget {
                   _buildConfirmButton(service, order, gold),
                 if (order.userConfirmed && !order.sellerConfirmed)
                   const Center(
-                    child: CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFFD4AF37),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8.0),
+                      child: CircularProgressIndicator(
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Color(0xFFD4AF37),
+                        ),
+                        strokeWidth: 2,
                       ),
                     ),
                   ),
@@ -167,27 +193,61 @@ class OrderHistoryView extends StatelessWidget {
     return Card(
       color: surface,
       margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(15),
         side: BorderSide(color: Colors.white.withOpacity(0.05)),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(16),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        iconColor: gold,
+        collapsedIconColor: Colors.grey,
         title: Text(
-          order.product.disguisedName,
+          "${order.items.length} itens - R\$ ${order.totalAmount.toStringAsFixed(2)}",
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
+            fontSize: 15,
           ),
         ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 8.0),
-          child: Text(
-            "Finalizado em ${order.createdAt.day}/${order.createdAt.month}",
-            style: const TextStyle(color: Colors.grey, fontSize: 12),
-          ),
+        subtitle: Text(
+          "Pedido em ${order.createdAt.day}/${order.createdAt.month}",
+          style: const TextStyle(color: Colors.grey, fontSize: 11),
         ),
         trailing: _buildStatusChip(order.status, gold),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              children: order.items
+                  .map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            "${item.quantity}x ${item.product.disguisedName}",
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            "R\$ ${item.total.toStringAsFixed(2)}",
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -200,13 +260,15 @@ class OrderHistoryView extends StatelessWidget {
         onPressed: () => service.finalizarPedido(order.id, true),
         style: ElevatedButton.styleFrom(
           backgroundColor: gold,
+          foregroundColor: Colors.black,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
+          elevation: 0,
         ),
         child: const Text(
           "CONFIRMAR RECEBIMENTO",
-          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5),
         ),
       ),
     );
@@ -221,7 +283,7 @@ class OrderHistoryView extends StatelessWidget {
         color = Colors.orange;
         break;
       case OrderStatus.waitingAdmin:
-        label = "ANÁLISE";
+        label = "EM ANÁLISE";
         color = Colors.blue;
         break;
       case OrderStatus.waitingSeller:
@@ -229,7 +291,7 @@ class OrderHistoryView extends StatelessWidget {
         color = Colors.green;
         break;
       case OrderStatus.waitingAdminDoc:
-        label = "REPASSE";
+        label = "PREPARANDO";
         color = Colors.purple;
         break;
       case OrderStatus.inTransit:
@@ -237,7 +299,7 @@ class OrderHistoryView extends StatelessWidget {
         color = Colors.cyan;
         break;
       case OrderStatus.delivered:
-        label = "ENTREGUE";
+        label = "CONCLUÍDO";
         color = Colors.grey;
         break;
       case OrderStatus.rejected:
@@ -246,17 +308,19 @@ class OrderHistoryView extends StatelessWidget {
         break;
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
+        color: color.withOpacity(0.1),
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.3), width: 1),
       ),
       child: Text(
         label,
         style: TextStyle(
           color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
+          fontSize: 9,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
         ),
       ),
     );
@@ -266,28 +330,32 @@ class OrderHistoryView extends StatelessWidget {
     String desc = "";
     IconData icon = Icons.info_outline;
     switch (order.status) {
+      case OrderStatus.pendingPix:
+        desc = "Aguardando o pagamento via Pix.";
+        icon = Icons.pix;
+        break;
       case OrderStatus.waitingAdmin:
-        desc = "Aguardando Admin validar pagamento.";
-        icon = Icons.timer;
+        desc = "O administrador está validando seu pagamento.";
+        icon = Icons.verified_user_outlined;
         break;
       case OrderStatus.waitingSeller:
-        desc = "Buscando entregador disponível...";
-        icon = Icons.moped;
+        desc = "Buscando o melhor entregador para você.";
+        icon = Icons.moped_outlined;
         break;
       case OrderStatus.waitingAdminDoc:
-        desc = "Entregador aceitou! Liberando saída.";
-        icon = Icons.vpn_key;
+        desc = "Entregador aceitou! Seu pacote está sendo selado.";
+        icon = Icons.inventory_2_outlined;
         break;
       case OrderStatus.inTransit:
-        desc = "O produto está em rota de entrega.";
-        icon = Icons.map;
+        desc = "O produto já está na rua. Prepare-se para receber.";
+        icon = Icons.local_shipping_outlined;
         break;
       case OrderStatus.delivered:
-        desc = "Pedido concluído.";
-        icon = Icons.check;
+        desc = "Pedido entregue e finalizado.";
+        icon = Icons.check_circle_outline;
         break;
       default:
-        desc = "Verificando status...";
+        desc = "Processando informações do pedido...";
     }
     return Row(
       children: [
@@ -296,13 +364,14 @@ class OrderHistoryView extends StatelessWidget {
           color: isFeatured ? const Color(0xFFD4AF37) : Colors.white54,
           size: 18,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             desc,
             style: TextStyle(
               color: isFeatured ? Colors.white : Colors.white54,
-              fontSize: 14,
+              fontSize: 13,
+              height: 1.4,
             ),
           ),
         ),

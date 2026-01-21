@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import '../../services/mock_service.dart';
+import 'addresses_view.dart';
 
 class UserProfilePage extends StatelessWidget {
   const UserProfilePage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final MockService service = MockService();
     const Color primaryGold = Color(0xFFD4AF37);
     const Color surfaceDark = Color(0xFF1E1E1E);
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 50),
       children: [
-        // Cabeçalho do Perfil
+        // Cabeçalho do Perfil Dinâmico
         Container(
           color: surfaceDark,
           padding: const EdgeInsets.all(24.0),
@@ -20,7 +23,7 @@ class UserProfilePage extends StatelessWidget {
               Container(
                 width: 60,
                 height: 60,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   color: primaryGold,
                   shape: BoxShape.circle,
                 ),
@@ -31,9 +34,9 @@ class UserProfilePage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Olá, Cliente VIP",
-                      style: TextStyle(
+                    Text(
+                      "Olá, ${service.usuarioLogadoId ?? 'Cliente'}",
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -42,9 +45,9 @@ class UserProfilePage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Icon(Icons.star, color: primaryGold, size: 14),
+                        const Icon(Icons.star, color: primaryGold, size: 14),
                         const SizedBox(width: 4),
-                        Text(
+                        const Text(
                           "Fidelidade Gold",
                           style: TextStyle(color: primaryGold, fontSize: 12),
                         ),
@@ -53,7 +56,6 @@ class UserProfilePage extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Colors.grey),
             ],
           ),
         ),
@@ -62,20 +64,35 @@ class UserProfilePage extends StatelessWidget {
 
         // Menu Opções
         _buildSectionTitle("MINHA CONTA"),
-        _buildMenuOption(Icons.person_outline, "Dados da conta"),
-        _buildMenuOption(Icons.payment, "Pagamentos"),
-        _buildMenuOption(Icons.location_on_outlined, "Endereços"),
-        _buildMenuOption(Icons.star_border, "Fidelidade"),
+        _buildMenuOption(context, Icons.person_outline, "Dados da conta", null),
+        _buildMenuOption(context, Icons.payment, "Pagamentos", null),
+
+        // OPÇÃO ENDEREÇOS AGORA FUNCIONA
+        _buildMenuOption(
+          context,
+          Icons.location_on_outlined,
+          "Endereços",
+          const AddressesView(),
+        ),
+
+        _buildMenuOption(context, Icons.star_border, "Fidelidade", null),
 
         _buildSectionTitle("OUTROS"),
-        _buildMenuOption(Icons.help_outline, "Ajuda"),
-        _buildMenuOption(Icons.settings_outlined, "Configurações"),
-        _buildMenuOption(Icons.bug_report_outlined, "Participar do Beta"),
-        _buildMenuOption(Icons.security, "Segurança"),
+        _buildMenuOption(context, Icons.help_outline, "Ajuda", null),
+        _buildMenuOption(
+          context,
+          Icons.settings_outlined,
+          "Configurações",
+          null,
+        ),
+        _buildMenuOption(context, Icons.security, "Segurança", null),
 
         const SizedBox(height: 30),
         ListTile(
-          onTap: () => Navigator.pushReplacementNamed(context, '/'),
+          onTap: () {
+            service.setSessao(""); // Limpa sessão
+            Navigator.pushReplacementNamed(context, '/');
+          },
           leading: const Icon(Icons.logout, color: Colors.redAccent),
           title: const Text(
             "Sair da Conta",
@@ -96,17 +113,29 @@ class UserProfilePage extends StatelessWidget {
         title,
         style: const TextStyle(
           color: Colors.grey,
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: FontWeight.bold,
-          letterSpacing: 1,
+          letterSpacing: 1.2,
         ),
       ),
     );
   }
 
-  Widget _buildMenuOption(IconData icon, String title) {
+  Widget _buildMenuOption(
+    BuildContext context,
+    IconData icon,
+    String title,
+    Widget? targetPage,
+  ) {
     return ListTile(
-      onTap: () {},
+      onTap: () {
+        if (targetPage != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => targetPage),
+          );
+        }
+      },
       leading: Icon(icon, color: Colors.white70, size: 22),
       title: Text(
         title,

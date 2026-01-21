@@ -9,10 +9,11 @@ class MockService {
   factory MockService() => _instance;
 
   MockService._internal() {
-    _carregarDadosDoDisco();
+    resetarBancoCompleto().then((_) {
+      _carregarDadosDoDisco();
+    });
   }
 
-  // --- CONTROLE DE SESSÃO ---
   String? _usuarioLogadoId;
   void setSessao(String id) {
     _usuarioLogadoId = id;
@@ -21,45 +22,89 @@ class MockService {
 
   String? get usuarioLogadoId => _usuarioLogadoId;
 
-  // --- DADOS EM MEMÓRIA ---
   Map<String, Map<String, String>> _usuariosAtivos = {
     "teste1": {"senha": "123", "perfil": "ADMIN"},
     "teste2": {"senha": "123", "perfil": "VENDEDOR"},
     "teste3": {"senha": "123", "perfil": "CLIENTE"},
   };
 
+  Map<String, List<Map<String, dynamic>>> _enderecosUsuarios = {};
+  Map<String, List<Map<String, dynamic>>> _notificacoesUsuarios = {};
+
   List<String> _codigosConvite = ["VIP2026"];
   List<Map<String, dynamic>> _filaAnalise = [];
   List<Order> _orders = [];
   final List<Map<String, dynamic>> _carrinhoTemporario = [];
 
-  // STREAMS
   final _filaStream = StreamController<List<Map<String, dynamic>>>.broadcast();
   final _orderStream = StreamController<List<Order>>.broadcast();
+  final _userDataStream = StreamController<void>.broadcast();
 
   Stream<List<Map<String, dynamic>>> get solicitacoesStream =>
       _filaStream.stream;
   Stream<List<Order>> get ordersStream => _orderStream.stream;
+  Stream<void> get userDataStream => _userDataStream.stream;
   List<Map<String, dynamic>> get carrinhoTemporario => _carrinhoTemporario;
 
-  // --- PERSISTÊNCIA NO ANDROID ---
+  void _notificarStreams() {
+    _orderStream.add(List.from(_orders));
+    _filaStream.add(List.from(_filaAnalise));
+    _userDataStream.add(null);
+  }
+
   Future<File> _getFile() async {
     final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/tabacaria_data.json');
+    return File('${dir.path}/tabacaria_v2_data.json');
   }
 
   Future<void> _salvarDadosNoDisco() async {
     try {
       final file = await _getFile();
+
+      List<Map<String, dynamic>> ordersJson = _orders
+          .map(
+            (o) => {
+              'id': o.id,
+              'userId': o.userId,
+              'createdAt': o.createdAt.toIso8601String(),
+              'status': o.status.index, // Salva o índice numérico
+              'userLocation': o.userLocation,
+              'sellerId': o.sellerId,
+              'userConfirmed': o.userConfirmed,
+              'sellerConfirmed': o.sellerConfirmed,
+              'items': o.items
+                  .map(
+                    (i) => {
+                      'quantity': i.quantity,
+                      'product': {
+                        'id': i.product.id,
+                        'realName': i.product.realName,
+                        'disguisedName': i.product.disguisedName,
+                        'price': i.product.price,
+                      },
+                    },
+                  )
+                  .toList(),
+            },
+          )
+          .toList();
+
       final String jsonContent = json.encode({
         'usuarios': _usuariosAtivos,
         'codigos': _codigosConvite,
         'fila': _filaAnalise,
+        'enderecos': _enderecosUsuarios,
+        'notificacoes': _notificacoesUsuarios,
+        'pedidos': ordersJson,
       });
       await file.writeAsString(jsonContent);
     } catch (e) {
       print("ERRO SALVAR: $e");
     }
+  }
+
+  List<Order> obterTodosPedidosParaAdmin() {
+    return List.from(_orders);
   }
 
   Future<void> _carregarDadosDoDisco() async {
@@ -68,6 +113,7 @@ class MockService {
       if (await file.exists()) {
         final content = await file.readAsString();
         final data = json.decode(content);
+
         _usuariosAtivos = Map<String, Map<String, String>>.from(
           (data['usuarios'] as Map).map(
             (k, v) => MapEntry(k, Map<String, String>.from(v)),
@@ -75,86 +121,169 @@ class MockService {
         );
         _codigosConvite = List<String>.from(data['codigos']);
         _filaAnalise = List<Map<String, dynamic>>.from(data['fila']);
-        _filaStream.add(List.from(_filaAnalise));
+
+        _enderecosUsuarios = (data['enderecos'] as Map)
+            .cast<String, List<dynamic>>()
+            .map((k, v) => MapEntry(k, v.cast<Map<String, dynamic>>()));
+        _notificacoesUsuarios = (data['notificacoes'] as Map)
+            .cast<String, List<dynamic>>()
+            .map((k, v) => MapEntry(k, v.cast<Map<String, dynamic>>()));
+
+        if (data['pedidos'] != null) {
+          final List listagemJson = data['pedidos'] as List;
+          print("DEBUG: Carregando ${listagemJson.length} pedidos do disco...");
+
+          _orders = listagemJson.map((o) {
+            // CONVERSÃO SEGURA DE STATUS (Blindagem contra String ou Int)
+            int statusIndex = 0;
+            try {
+              statusIndex = int.parse(o['status'].toString());
+            } catch (e) {
+              print(
+                "DEBUG ERROR: Falha ao converter status do pedido ${o['id']}",
+              );
+            }
+
+            return Order(
+              id: o['id'].toString(),
+              userId: o['userId'].toString(),
+              createdAt: DateTime.parse(o['createdAt']),
+              status: OrderStatus.values[statusIndex],
+              userLocation: o['userLocation'].toString(),
+              sellerId: o['sellerId']?.toString(),
+              userConfirmed: o['userConfirmed'] ?? false,
+              sellerConfirmed: o['sellerConfirmed'] ?? false,
+              items: (o['items'] as List).map((i) {
+                return OrderItem(
+                  // CONVERSÃO SEGURA DE QUANTIDADE
+                  quantity: int.tryParse(i['quantity'].toString()) ?? 1,
+                  product: Product(
+                    id: i['product']['id'].toString(),
+                    realName: i['product']['realName'].toString(),
+                    disguisedName: i['product']['disguisedName'].toString(),
+                    // CONVERSÃO SEGURA DE PREÇO (Essencial para não quebrar)
+                    price:
+                        double.tryParse(i['product']['price'].toString()) ??
+                        0.0,
+                  ),
+                );
+              }).toList(),
+            );
+          }).toList();
+
+          print(
+            "DEBUG: Carregamento concluído. Total em memória: ${_orders.length}",
+          );
+        }
+        _notificarStreams();
       }
-    } catch (e) {
-      print("SISTEMA: Primeira execução.");
+    } catch (e, stack) {
+      print("CRITICAL ERROR NO CARREGAMENTO: $e");
+      print(stack);
     }
   }
 
-  // --- LÓGICA DE FILTROS E SEGURANÇA ---
-
-  // Retorna apenas pedidos do usuário logado (Para a tela de histórico do Cliente)
-  List<Order> obterMeusPedidos() {
-    return _orders.where((o) => o.userId == _usuarioLogadoId).toList();
+  List<Map<String, dynamic>> obterMeusEnderecos() {
+    final id = _usuarioLogadoId;
+    return id == null ? [] : _enderecosUsuarios[id] ?? [];
   }
 
-  // Retorna todos os pedidos (Para a tela do Admin)
-  List<Order> obterTodosPedidosAdmin() {
-    return List.from(_orders);
+  bool temEnderecoCadastrado() => obterMeusEnderecos().isNotEmpty;
+
+  void adicionarEndereco(String titulo, String rua, String comp) {
+    final id = _usuarioLogadoId;
+    if (id == null) return;
+    _enderecosUsuarios[id] ??= [];
+    _enderecosUsuarios[id]!.add({
+      "titulo": titulo,
+      "rua": rua,
+      "comp": comp,
+      "selecionado": _enderecosUsuarios[id]!.isEmpty,
+    });
+    _salvarDadosNoDisco();
+    _userDataStream.add(null);
   }
 
-  // Trava: impede novo pedido se já houver um em andamento para este usuário
-  bool possuiPedidoAtivo() {
-    return _orders.any(
-      (o) =>
-          o.userId == _usuarioLogadoId &&
-          o.status != OrderStatus.delivered &&
-          o.status != OrderStatus.rejected,
-    );
+  void selecionarEndereco(int index) {
+    final ends = obterMeusEnderecos();
+    for (var i = 0; i < ends.length; i++) ends[i]['selecionado'] = (i == index);
+    _salvarDadosNoDisco();
+    _userDataStream.add(null);
   }
 
-  // --- CARRINHO ---
+  List<Map<String, dynamic>> obterMinhasNotificacoes() {
+    final id = _usuarioLogadoId;
+    return id == null ? [] : _notificacoesUsuarios[id] ?? [];
+  }
+
+  void criarNotificacao(String titulo, String corpo, String tipoIcone) {
+    final id = _usuarioLogadoId;
+    if (id == null) return;
+    _notificacoesUsuarios[id] ??= [];
+    _notificacoesUsuarios[id]!.insert(0, {
+      "titulo": titulo,
+      "corpo": corpo,
+      "icone": tipoIcone,
+      "hora":
+          "${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}",
+    });
+    _salvarDadosNoDisco();
+    _userDataStream.add(null);
+  }
+
+  List<Order> obterMeusPedidos() =>
+      _orders.where((o) => o.userId == _usuarioLogadoId).toList();
+
+  bool possuiPedidoAtivo() => _orders.any(
+    (o) =>
+        o.userId == _usuarioLogadoId &&
+        o.status != OrderStatus.delivered &&
+        o.status != OrderStatus.rejected,
+  );
 
   void adicionarAoCarrinho(Product product, int quantidade) {
     _carrinhoTemporario.add({'product': product, 'qty': quantidade});
-    _orderStream.add(List.from(_orders));
+    _notificarStreams();
   }
 
-  void limparCarrinho() => _carrinhoTemporario.clear();
-
-  // --- FLUXO DE PEDIDOS ---
+  void limparCarrinho() {
+    _carrinhoTemporario.clear();
+    _notificarStreams();
+  }
 
   void criarPedido(String localizacao) {
-    if (possuiPedidoAtivo()) {
-      print("BLOQUEIO: Usuário $_usuarioLogadoId já tem pedido ativo.");
-      return;
-    }
-
-    for (var item in _carrinhoTemporario) {
-      final product = item['product'] as Product;
-      final qty = item['qty'] as int;
-
-      for (int i = 0; i < qty; i++) {
-        _orders.add(
-          Order(
-            id: "ORD-${DateTime.now().millisecondsSinceEpoch}-$i",
-            userId: _usuarioLogadoId ?? "anonimo", // VINCULA O DONO
-            product: product,
-            createdAt: DateTime.now(),
-            status: OrderStatus.pendingPix,
-            userLocation: localizacao,
-          ),
-        );
-      }
-    }
+    if (possuiPedidoAtivo() || _carrinhoTemporario.isEmpty) return;
+    _orders.add(
+      Order(
+        id: "ORD-${DateTime.now().millisecondsSinceEpoch}",
+        userId: _usuarioLogadoId ?? "anonimo",
+        items: _carrinhoTemporario
+            .map((i) => OrderItem(product: i['product'], quantity: i['qty']))
+            .toList(),
+        createdAt: DateTime.now(),
+        status: OrderStatus.pendingPix,
+        userLocation: localizacao,
+      ),
+    );
+    criarNotificacao("Pedido Criado", "Aguardando pagamento Pix.", "pix");
     _carrinhoTemporario.clear();
-    _orderStream.add(List.from(_orders));
     _salvarDadosNoDisco();
-    print("📦 SISTEMA: Pedido de $_usuarioLogadoId criado.");
+    _notificarStreams();
   }
 
   void confirmarTodosPagamentosPendentes() {
-    for (var i = 0; i < _orders.length; i++) {
-      if (_orders[i].status == OrderStatus.pendingPix &&
-          _orders[i].userId == _usuarioLogadoId) {
-        _orders[i].status = OrderStatus.waitingAdmin;
-      }
+    for (var o in _orders) {
+      if (o.status == OrderStatus.pendingPix && o.userId == _usuarioLogadoId)
+        o.status = OrderStatus.waitingAdmin;
     }
-    _orderStream.add(List.from(_orders));
+    criarNotificacao(
+      "Pagamento Recebido",
+      "Seu pedido está em análise.",
+      "timer",
+    );
+    _salvarDadosNoDisco();
+    _notificarStreams();
   }
-
-  // --- MÉTODOS DE LOGÍSTICA (ADMIN/ENTREGADOR) ---
 
   void triagemAdminPedido(String orderId, bool aprovado) {
     final index = _orders.indexWhere((o) => o.id == orderId);
@@ -162,16 +291,8 @@ class MockService {
       _orders[index].status = aprovado
           ? OrderStatus.waitingSeller
           : OrderStatus.rejected;
-      _orderStream.add(List.from(_orders));
-    }
-  }
-
-  void entregadorSolicitaEntrega(String orderId, String sellerId) {
-    final index = _orders.indexWhere((o) => o.id == orderId);
-    if (index != -1) {
-      _orders[index].status = OrderStatus.waitingAdminDoc;
-      _orders[index].sellerId = sellerId;
-      _orderStream.add(List.from(_orders));
+      _salvarDadosNoDisco();
+      _notificarStreams();
     }
   }
 
@@ -179,7 +300,8 @@ class MockService {
     final index = _orders.indexWhere((o) => o.id == orderId);
     if (index != -1) {
       _orders[index].status = OrderStatus.inTransit;
-      _orderStream.add(List.from(_orders));
+      _salvarDadosNoDisco();
+      _notificarStreams();
     }
   }
 
@@ -190,37 +312,48 @@ class MockService {
         _orders[index].userConfirmed = true;
       else
         _orders[index].sellerConfirmed = true;
-
       if (_orders[index].userConfirmed && _orders[index].sellerConfirmed) {
         _orders[index].status = OrderStatus.delivered;
+        if (isUser)
+          criarNotificacao("Sucesso!", "Pedido entregue com sucesso.", "check");
       }
-      _orderStream.add(List.from(_orders));
+      _salvarDadosNoDisco();
+      _notificarStreams();
     }
   }
 
-  // --- ACESSO E GESTÃO ---
-
-  void atualizarStreamAdmin() => _filaStream.add(List.from(_filaAnalise));
-
   String? obterPerfil(String login, String senha) {
     final loginLimpo = login.trim().toLowerCase();
-    if (_usuariosAtivos.containsKey(loginLimpo)) {
-      if (_usuariosAtivos[loginLimpo]!['senha'] == senha) {
-        setSessao(loginLimpo); // ATIVA SESSÃO NO LOGIN
-        return _usuariosAtivos[loginLimpo]!['perfil'];
-      }
+    if (_usuariosAtivos.containsKey(loginLimpo) &&
+        _usuariosAtivos[loginLimpo]!['senha'] == senha) {
+      setSessao(loginLimpo);
+      return _usuariosAtivos[loginLimpo]!['perfil'];
     }
     return null;
   }
 
   bool validarCodigo(String codigo) => _codigosConvite.contains(codigo.trim());
 
-  void finalizarCadastro(String email, String senha, String codigo) {
-    final emailLimpo = email.trim().toLowerCase();
-    _usuariosAtivos[emailLimpo] = {"senha": senha, "perfil": "CLIENTE"};
-    setSessao(emailLimpo); // ATIVA SESSÃO NO CADASTRO
-    _codigosConvite.remove(codigo.trim());
+  String aprovarEGerarConvite(String id) {
+    final codigo =
+        "CONV-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}";
+    _codigosConvite.add(codigo);
+    _filaAnalise.removeWhere((item) => item['id'] == id);
     _salvarDadosNoDisco();
+    _notificarStreams();
+    return codigo;
+  }
+
+  void atualizarStreamAdmin() => _notificarStreams();
+
+  void entregadorSolicitaEntrega(String orderId, String sellerId) {
+    final index = _orders.indexWhere((o) => o.id == orderId);
+    if (index != -1) {
+      _orders[index].status = OrderStatus.waitingAdminDoc;
+      _orders[index].sellerId = sellerId;
+      _salvarDadosNoDisco();
+      _notificarStreams();
+    }
   }
 
   void enviarParaAnalise({
@@ -235,16 +368,79 @@ class MockService {
       'cpf': cpf,
       'data': DateTime.now().toIso8601String(),
     });
-    _filaStream.add(List.from(_filaAnalise));
     _salvarDadosNoDisco();
+    _notificarStreams();
   }
 
-  String aprovarEGerarConvite(String id) {
-    final codigo = "CONV-${DateTime.now().millisecond}";
-    _codigosConvite.add(codigo);
-    _filaAnalise.removeWhere((item) => item['id'] == id);
-    _filaStream.add(List.from(_filaAnalise));
+  void finalizarCadastro(String email, String senha, String codigo) {
+    _usuariosAtivos[email.trim().toLowerCase()] = {
+      "senha": senha,
+      "perfil": "CLIENTE",
+    };
+    setSessao(email.trim().toLowerCase());
+    _codigosConvite.remove(codigo.trim());
     _salvarDadosNoDisco();
-    return codigo;
+    _notificarStreams();
+  }
+
+  Future<void> resetarBancoCompleto() async {
+    try {
+      _orders.clear();
+      _filaAnalise.clear();
+      _enderecosUsuarios.clear();
+      _notificacoesUsuarios.clear();
+      _codigosConvite = ["VIP2026"];
+      _usuariosAtivos = {
+        "teste1": {"senha": "123", "perfil": "ADMIN"},
+        "teste2": {"senha": "123", "perfil": "VENDEDOR"},
+        "teste3": {"senha": "123", "perfil": "CLIENTE"},
+      };
+
+      final file = await _getFile();
+      if (await file.exists()) {
+        await file.delete();
+      }
+
+      _notificarStreams();
+      print("SISTEMA: Rollback executado.");
+    } catch (e) {
+      print("ERRO NO ROLLBACK: $e");
+    }
+  }
+
+  void iniciarAnalisePedido(String orderId) {
+    final index = _orders.indexWhere((o) => o.id == orderId);
+    if (index != -1) {
+      _orders[index].status = OrderStatus.waitingAdmin;
+      _salvarDadosNoDisco();
+      _notificarStreams();
+    }
+  }
+
+  Map<String, dynamic> obterDadosCompletosUsuario(String userId) {
+    final enderecos = _enderecosUsuarios[userId] ?? [];
+    final totalPedidos = _orders.where((o) => o.userId == userId).length;
+    final entregues = _orders
+        .where((o) => o.userId == userId && o.status == OrderStatus.delivered)
+        .length;
+
+    return {
+      'id': userId,
+      'enderecos': enderecos,
+      'estatisticas': {
+        'total': totalPedidos,
+        'entregues': entregues,
+        'confiabilidade': totalPedidos == 0
+            ? "Novo"
+            : "${((entregues / totalPedidos) * 100).toStringAsFixed(0)}%",
+      },
+    };
+  }
+
+  Future<String> exportarBancoCompleto() async {
+    final file = await _getFile();
+    return await file.exists()
+        ? await file.readAsString()
+        : "Arquivo não encontrado.";
   }
 }

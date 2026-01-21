@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/mock_service.dart';
 
 class AddressesView extends StatefulWidget {
   const AddressesView({super.key});
@@ -8,46 +9,36 @@ class AddressesView extends StatefulWidget {
 }
 
 class _AddressesViewState extends State<AddressesView> {
+  final MockService _service = MockService();
+
   // Identidade Visual
   final Color primaryGold = const Color(0xFFD4AF37);
   final Color darkBg = const Color(0xFF121212);
   final Color surfaceDark = const Color(0xFF1E1E1E);
 
-  // Lista Mockada de Endereços
-  final List<Map<String, dynamic>> _enderecos = [
-    {
-      "titulo": "Casa",
-      "rua": "Sudoeste, Quadra 102, Bloco A",
-      "comp": "Apt 204",
-      "selecionado": true,
-    },
-    {
-      "titulo": "Trabalho",
-      "rua": "SIG, Quadra 4, Lote 200",
-      "comp": "Sala 101",
-      "selecionado": false,
-    },
-  ];
+  // Controladores para o formulário de novo endereço
+  final TextEditingController _tituloController = TextEditingController();
+  final TextEditingController _ruaController = TextEditingController();
+  final TextEditingController _compController = TextEditingController();
 
-  void _selecionarEndereco(int index) {
-    setState(() {
-      for (var e in _enderecos) {
-        e['selecionado'] = false;
-      }
-      _enderecos[index]['selecionado'] = true;
-    });
+  @override
+  void dispose() {
+    _tituloController.dispose();
+    _ruaController.dispose();
+    _compController.dispose();
+    super.dispose();
+  }
 
-    final nomeEndereco = _enderecos[index]['titulo'];
+  void _selecionarEndereco(int index, String nome) {
+    _service.selecionarEndereco(index);
 
-    // Captura o messenger antes de fechar a tela para evitar erro de contexto
     final messenger = ScaffoldMessenger.of(context);
-
-    Navigator.pop(context); // Volta para a tela anterior
+    Navigator.pop(context);
 
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          "Endereço alterado para: $nomeEndereco",
+          "Endereço alterado para: $nome",
           style: const TextStyle(
             color: Colors.black,
             fontWeight: FontWeight.bold,
@@ -60,6 +51,28 @@ class _AddressesViewState extends State<AddressesView> {
     );
   }
 
+  void _salvarNovoEndereco() {
+    if (_tituloController.text.isEmpty || _ruaController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Preencha o título e o endereço!")),
+      );
+      return;
+    }
+
+    _service.adicionarEndereco(
+      _tituloController.text,
+      _ruaController.text,
+      _compController.text,
+    );
+
+    // Limpa os campos para o próximo uso
+    _tituloController.clear();
+    _ruaController.clear();
+    _compController.clear();
+
+    Navigator.pop(context); // Fecha o modal
+  }
+
   void _adicionarNovoEndereco() {
     showModalBottomSheet(
       context: context,
@@ -69,7 +82,6 @@ class _AddressesViewState extends State<AddressesView> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) => Padding(
-        // Ajuste para o teclado não cobrir o conteúdo
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewInsets.bottom + 20,
           left: 20,
@@ -89,37 +101,17 @@ class _AddressesViewState extends State<AddressesView> {
               ),
             ),
             const SizedBox(height: 20),
-            _buildInput("Nome (ex: Casa da Namorada)"),
+            _buildInput(_tituloController, "Nome (ex: Casa da Namorada)"),
             const SizedBox(height: 10),
-            _buildInput("Endereço Completo"),
+            _buildInput(_ruaController, "Endereço Completo"),
             const SizedBox(height: 10),
-            _buildInput("Complemento"),
+            _buildInput(_compController, "Complemento"),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  setState(() {
-                    _enderecos.add({
-                      "titulo": "Novo Local",
-                      "rua": "Endereço recém adicionado...",
-                      "comp": "",
-                      "selecionado": false,
-                    });
-                  });
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: const Text(
-                        "Novo endereço adicionado!",
-                        style: TextStyle(color: Colors.black),
-                      ),
-                      backgroundColor: primaryGold,
-                    ),
-                  );
-                },
+                onPressed: _salvarNovoEndereco,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryGold,
                   foregroundColor: Colors.black,
@@ -139,14 +131,14 @@ class _AddressesViewState extends State<AddressesView> {
     );
   }
 
-  Widget _buildInput(String hint) {
+  Widget _buildInput(TextEditingController controller, String hint) {
     return TextField(
+      controller: controller,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: TextStyle(color: Colors.grey.shade600),
         filled: true,
-        // Cor ajustada para melhor contraste no tema escuro
         fillColor: Colors.white.withOpacity(0.05),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
@@ -173,85 +165,120 @@ class _AddressesViewState extends State<AddressesView> {
         ),
         iconTheme: IconThemeData(color: primaryGold),
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.all(20),
-        itemCount: _enderecos.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          final end = _enderecos[index];
-          final bool isSelected = end['selecionado'];
+      body: StreamBuilder<void>(
+        stream: _service.userDataStream,
+        builder: (context, snapshot) {
+          final enderecos = _service.obterMeusEnderecos();
 
-          return GestureDetector(
-            onTap: () => _selecionarEndereco(index),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: surfaceDark,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: isSelected ? primaryGold : Colors.transparent,
-                  width: 1.5,
-                ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: primaryGold.withOpacity(0.1),
-                          blurRadius: 10,
-                        ),
-                      ]
-                    : [],
-              ),
-              child: Row(
+          if (enderecos.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
-                    isSelected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    color: isSelected ? primaryGold : Colors.grey,
+                    Icons.location_off,
+                    size: 64,
+                    color: Colors.grey.shade800,
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          end['titulo'],
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          end['rua'],
-                          style: TextStyle(
-                            color: Colors.grey.shade400,
-                            fontSize: 13,
-                          ),
-                        ),
-                        if (end['comp'].isNotEmpty)
-                          Text(
-                            end['comp'],
-                            style: TextStyle(
-                              color: Colors.grey.shade600,
-                              fontSize: 12,
-                            ),
-                          ),
-                      ],
-                    ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    "Nenhum endereço cadastrado.",
+                    style: TextStyle(color: Colors.grey, fontSize: 16),
                   ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.edit,
-                      color: Colors.grey.shade700,
-                      size: 20,
+                  const SizedBox(height: 8),
+                  Text(
+                    "Adicione um local para entrega.",
+                    style: TextStyle(
+                      color: primaryGold.withOpacity(0.6),
+                      fontSize: 12,
                     ),
-                    onPressed: () {}, // Editar futuro
                   ),
                 ],
               ),
-            ),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.all(20),
+            itemCount: enderecos.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 16),
+            itemBuilder: (context, index) {
+              final end = enderecos[index];
+              final bool isSelected = end['selecionado'] ?? false;
+
+              return GestureDetector(
+                onTap: () => _selecionarEndereco(index, end['titulo']),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: surfaceDark,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: isSelected ? primaryGold : Colors.transparent,
+                      width: 1.5,
+                    ),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: primaryGold.withOpacity(0.1),
+                              blurRadius: 10,
+                            ),
+                          ]
+                        : [],
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isSelected
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: isSelected ? primaryGold : Colors.grey,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              end['titulo'],
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              end['rua'],
+                              style: TextStyle(
+                                color: Colors.grey.shade400,
+                                fontSize: 13,
+                              ),
+                            ),
+                            if (end['comp'].toString().isNotEmpty)
+                              Text(
+                                end['comp'],
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.edit,
+                          color: Colors.grey.shade700,
+                          size: 20,
+                        ),
+                        onPressed: () {}, // Futura edição
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           );
         },
       ),

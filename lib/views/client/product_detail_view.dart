@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/mock_service.dart';
+import 'addresses_view.dart'; // Import necessário para o redirecionamento
 
 class ProductDetailView extends StatefulWidget {
   final Product product;
@@ -29,13 +30,58 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     const Color(0xFF1A1A1A), // Fundo Quase Preto
   ];
 
-  void _adicionarAoCarrinho() {
-    // Adiciona ao carrinho no serviço
+  void _tentarAdicionarAoCarrinho() {
+    // 1. VERIFICAÇÃO DE ENDEREÇO (TRAVA REALISTA)
+    if (!_service.temEnderecoCadastrado()) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: surfaceDark,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          title: Text(
+            "ENDEREÇO NECESSÁRIO",
+            style: TextStyle(
+              color: primaryGold,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            "Para adicionar itens ao seu pedido, você precisa cadastrar um endereço de entrega primeiro.",
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text(
+                "CANCELAR",
+                style: TextStyle(color: Colors.grey),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: primaryGold),
+              onPressed: () {
+                Navigator.pop(ctx); // Fecha o alerta
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddressesView()),
+                );
+              },
+              child: const Text(
+                "CADASTRAR AGORA",
+                style: TextStyle(color: Colors.black),
+              ),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    // 2. SE TIVER ENDEREÇO, ADICIONA SILENCIOSAMENTE
     _service.adicionarAoCarrinho(widget.product, _quantidade);
-
-    // REMOVIDO: SnackBar (mensagem amarela)
-
-    // Volta para a tela anterior (Home/Menu) silenciosamente
     Navigator.pop(context);
   }
 
@@ -47,7 +93,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
         children: [
           // --- 1. CARROSSEL DE IMAGENS (HEADER) ---
           Expanded(
-            flex: 5, // Ocupa a metade superior
+            flex: 5,
             child: Stack(
               children: [
                 PageView.builder(
@@ -62,7 +108,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              Icons.inventory_2_outlined, // Ícone do Produto
+                              Icons.inventory_2_outlined,
                               size: 100,
                               color: primaryGold.withOpacity(0.8),
                             ),
@@ -80,8 +126,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     );
                   },
                 ),
-
-                // Botão Voltar Flutuante
                 Positioned(
                   top: 50,
                   left: 20,
@@ -98,8 +142,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     ),
                   ),
                 ),
-
-                // Indicador de Páginas (Bolinhas)
                 Positioned(
                   bottom: 30,
                   left: 0,
@@ -111,9 +153,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                         duration: const Duration(milliseconds: 300),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
                         height: 8,
-                        width: _imagemAtual == index
-                            ? 24
-                            : 8, // A bolinha ativa estica
+                        width: _imagemAtual == index ? 24 : 8,
                         decoration: BoxDecoration(
                           color: _imagemAtual == index
                               ? primaryGold
@@ -130,7 +170,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
 
           // --- 2. DETALHES E AÇÃO (BODY) ---
           Expanded(
-            flex: 4, // Ocupa a metade inferior
+            flex: 4,
             child: Container(
               padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
               decoration: BoxDecoration(
@@ -149,7 +189,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Barra visual de "Puxar" (apenas estética)
                   Center(
                     child: Container(
                       width: 40,
@@ -161,8 +200,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       ),
                     ),
                   ),
-
-                  // Nome e Preço
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,24 +226,16 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 8),
-
-                  // Nome Real (Discreto)
                   Text(
                     "REF: ${widget.product.realName}",
                     style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                   ),
-
                   const Divider(color: Colors.white10, height: 30),
-
-                  // Descrição Scrollável
                   Expanded(
                     child: SingleChildScrollView(
                       child: Text(
-                        "Este produto exclusivo passa por um rigoroso controle de qualidade. "
-                        "Ideal para conhecedores exigentes. Garantia de procedência e armazenamento climatizado.\n\n"
-                        "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.",
+                        "Este produto exclusivo passa por um rigoroso controle de qualidade. Ideal para conhecedores exigentes. Garantia de procedência e armazenamento climatizado.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit.",
                         style: TextStyle(
                           color: Colors.grey.shade400,
                           fontSize: 14,
@@ -215,13 +244,9 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 20),
-
-                  // Controles de Quantidade e Botão
                   Row(
                     children: [
-                      // Seletor de Quantidade Compacto
                       Container(
                         decoration: BoxDecoration(
                           color: darkBg,
@@ -269,15 +294,12 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                           ],
                         ),
                       ),
-
                       const SizedBox(width: 16),
-
-                      // Botão Adicionar
                       Expanded(
                         child: SizedBox(
                           height: 50,
                           child: ElevatedButton(
-                            onPressed: _adicionarAoCarrinho,
+                            onPressed: _tentarAdicionarAoCarrinho,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryGold,
                               shape: RoundedRectangleBorder(
