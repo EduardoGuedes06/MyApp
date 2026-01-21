@@ -3,7 +3,8 @@ import '../services/mock_service.dart';
 import 'client/client_home.dart';
 import 'seller/seller_dashboard.dart';
 import 'admin/admin_panel.dart';
-import 'register_finalize_view.dart'; // Importe a tela de código que criamos
+import 'register_finalize_view.dart';
+import 'analysis_request_view.dart'; // Importe a nova página aqui
 
 class LoginView extends StatefulWidget {
   const LoginView({super.key});
@@ -26,13 +27,11 @@ class _LoginViewState extends State<LoginView> {
     final login = _emailController.text.trim().toLowerCase();
     final senha = _passwordController.text;
 
-    // Chamada corrigida para o novo método do MockService
     final String? perfil = _service.obterPerfil(login, senha);
 
     if (perfil != null) {
       Widget proximaTela;
 
-      // Agora decidimos a tela baseada no perfil retornado
       switch (perfil) {
         case 'ADMIN':
           proximaTela = AdminPanel();
@@ -99,7 +98,6 @@ class _LoginViewState extends State<LoginView> {
               ),
               const SizedBox(height: 50),
 
-              // Campo de Usuário
               _buildTextField(
                 controller: _emailController,
                 label: "Usuário ou E-mail",
@@ -107,7 +105,6 @@ class _LoginViewState extends State<LoginView> {
               ),
               const SizedBox(height: 16),
 
-              // Campo de Senha
               _buildTextField(
                 controller: _passwordController,
                 label: "Senha",
@@ -117,7 +114,6 @@ class _LoginViewState extends State<LoginView> {
 
               const SizedBox(height: 32),
 
-              // Botão Entrar
               SizedBox(
                 width: double.infinity,
                 height: 55,
@@ -143,14 +139,23 @@ class _LoginViewState extends State<LoginView> {
 
               const SizedBox(height: 24),
 
-              // Ações de Cadastro
+              // AÇÕES DE CADASTRO ATUALIZADAS
               TextButton(
-                onPressed: () => _abrirModalAnalise(),
+                onPressed: () {
+                  // NAVEGAÇÃO PARA A NOVA PÁGINA EM VEZ DO MODAL
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AnalysisRequestView(),
+                    ),
+                  );
+                },
                 child: Text(
                   "Solicitar Análise de Perfil",
                   style: TextStyle(color: primaryGold.withOpacity(0.8)),
                 ),
               ),
+
               TextButton(
                 onPressed: () {
                   Navigator.push(
@@ -194,84 +199,6 @@ class _LoginViewState extends State<LoginView> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: primaryGold),
-        ),
-      ),
-    );
-  }
-
-  void _abrirModalAnalise() {
-    final nameController = TextEditingController();
-    final cpfController = TextEditingController();
-    final reqEmailController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: surfaceDark,
-        title: Text(
-          "SOLICITAR ACESSO",
-          style: TextStyle(color: primaryGold, letterSpacing: 2),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildModalField(nameController, "Nome Completo"),
-            const SizedBox(height: 12),
-            _buildModalField(cpfController, "CPF", isNumber: true),
-            const SizedBox(height: 12),
-            _buildModalField(reqEmailController, "E-mail de Contato"),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("CANCELAR", style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              if (nameController.text.isNotEmpty &&
-                  cpfController.text.isNotEmpty) {
-                _service.enviarParaAnalise(
-                  nome: nameController.text,
-                  cpf: cpfController.text,
-                  email: reqEmailController.text,
-                );
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("Análise enviada! Aguarde seu convite."),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryGold,
-              foregroundColor: Colors.black,
-            ),
-            child: const Text("ENVIAR"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildModalField(
-    TextEditingController controller,
-    String label, {
-    bool isNumber = false,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Colors.grey, fontSize: 14),
-        enabledBorder: const UnderlineInputBorder(
-          borderSide: BorderSide(color: Colors.grey),
-        ),
-        focusedBorder: UnderlineInputBorder(
           borderSide: BorderSide(color: primaryGold),
         ),
       ),

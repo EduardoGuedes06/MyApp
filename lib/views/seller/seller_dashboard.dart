@@ -6,28 +6,43 @@ import '../../services/mock_service.dart';
 class SellerDashboard extends StatelessWidget {
   final MockService _service = MockService();
 
+  // Identidade Visual
+  final Color primaryGold = const Color(0xFFD4AF37);
+  final Color darkBg = const Color(0xFF121212);
+  final Color surfaceDark = const Color(0xFF1E1E1E);
+
+  SellerDashboard({super.key});
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
+        backgroundColor: darkBg,
         appBar: AppBar(
-          title: const Text("Painel Logístico"),
-          backgroundColor: Colors.blueGrey.shade900,
-          foregroundColor: Colors.white,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.logout),
-              onPressed: () => Navigator.pop(context),
+          backgroundColor: surfaceDark,
+          elevation: 0,
+          title: Text(
+            "CENTRAL DE ENTREGAS",
+            style: TextStyle(
+              color: primaryGold,
+              letterSpacing: 2,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
             ),
-          ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: "PEDIDOS ATIVOS", icon: Icon(Icons.delivery_dining)),
-              Tab(text: "HISTÓRICO", icon: Icon(Icons.history)),
+          ),
+          leading: IconButton(
+            icon: Icon(Icons.logout, color: primaryGold),
+            onPressed: () => Navigator.pushReplacementNamed(context, '/'),
+          ),
+          bottom: TabBar(
+            indicatorColor: primaryGold,
+            labelColor: primaryGold,
+            unselectedLabelColor: Colors.grey,
+            tabs: const [
+              Tab(text: "PEDIDOS", icon: Icon(Icons.radar)),
+              Tab(text: "HISTÓRICO", icon: Icon(Icons.checklist_rtl)),
             ],
-            indicatorColor: Colors.amber,
-            labelColor: Colors.amber,
           ),
         ),
         body: TabBarView(children: [_buildActiveOrders(), _buildHistory()]),
@@ -46,8 +61,22 @@ class SellerDashboard extends StatelessWidget {
             [];
 
         if (actives.isEmpty) {
-          return const Center(
-            child: Text("Nenhuma requisição pendente no radar"),
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.nights_stay_outlined,
+                  size: 60,
+                  color: Colors.grey.shade800,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  "Nenhum pedido no radar no momento",
+                  style: TextStyle(color: Colors.grey.shade600),
+                ),
+              ],
+            ),
           );
         }
 
@@ -55,10 +84,11 @@ class SellerDashboard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           itemCount: actives.length,
           itemBuilder: (context, index) {
-            final order = actives[index];
             return OrderCard(
-              order: order,
-              onAccept: () => _service.acceptOrder(order.id),
+              order: actives[index],
+              primaryGold: primaryGold,
+              surfaceDark: surfaceDark,
+              onAccept: () => _service.acceptOrder(actives[index].id),
             );
           },
         );
@@ -77,22 +107,36 @@ class SellerDashboard extends StatelessWidget {
             [];
 
         if (history.isEmpty) {
-          return const Center(child: Text("Nenhuma venda realizada hoje"));
+          return Center(
+            child: Text(
+              "Histórico vazio hoje.",
+              style: TextStyle(color: Colors.grey.shade700),
+            ),
+          );
         }
 
-        return ListView.builder(
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
           itemCount: history.length,
+          separatorBuilder: (_, __) => const Divider(color: Colors.white10),
           itemBuilder: (context, index) {
             final h = history[index];
             return ListTile(
-              leading: const Icon(Icons.check_circle, color: Colors.green),
-              title: Text(h.product.realName), // Vendedor vê nome real
+              leading: Icon(Icons.check_circle_outline, color: primaryGold),
+              title: Text(
+                h.product.realName,
+                style: const TextStyle(color: Colors.white),
+              ),
               subtitle: Text(
-                "${h.createdAt.hour}:${h.createdAt.minute.toString().padLeft(2, '0')}",
+                "Entregue às ${h.createdAt.hour}:${h.createdAt.minute}",
+                style: const TextStyle(color: Colors.grey),
               ),
               trailing: Text(
                 "R\$ ${h.product.price.toStringAsFixed(2)}",
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: primaryGold,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             );
           },
@@ -104,12 +148,20 @@ class SellerDashboard extends StatelessWidget {
 
 class OrderCard extends StatefulWidget {
   final Order order;
+  final Color primaryGold;
+  final Color surfaceDark;
   final VoidCallback onAccept;
 
-  const OrderCard({required this.order, required this.onAccept});
+  const OrderCard({
+    super.key,
+    required this.order,
+    required this.primaryGold,
+    required this.surfaceDark,
+    required this.onAccept,
+  });
 
   @override
-  _OrderCardState createState() => _OrderCardState();
+  State<OrderCard> createState() => _OrderCardState();
 }
 
 class _OrderCardState extends State<OrderCard> {
@@ -123,17 +175,13 @@ class _OrderCardState extends State<OrderCard> {
   }
 
   void _startCountdown() {
-    final deadline = widget.order.createdAt.add(const Duration(minutes: 30));
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      final now = DateTime.now();
+      final deadline = widget.order.createdAt.add(const Duration(minutes: 30));
       setState(() {
-        _timeLeft = deadline.difference(now);
+        _timeLeft = deadline.difference(DateTime.now());
       });
-
-      if (_timeLeft.isNegative) {
-        _timer.cancel();
-      }
+      if (_timeLeft.isNegative) _timer.cancel();
     });
   }
 
@@ -146,60 +194,97 @@ class _OrderCardState extends State<OrderCard> {
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 4,
+      color: widget.surfaceDark,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: widget.primaryGold.withOpacity(0.2)),
+      ),
       margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(20.0),
         child: Column(
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  widget.order.product.realName,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      "ITEM DO PEDIDO",
+                      style: TextStyle(
+                        color: Colors.grey,
+                        fontSize: 10,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    Text(
+                      widget.order.product.realName,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "${_timeLeft.inMinutes}:${(_timeLeft.inSeconds % 60).toString().padLeft(2, '0')}",
-                  style: const TextStyle(
-                    color: Colors.red,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            const Row(
-              children: [
-                Icon(Icons.location_on, size: 16, color: Colors.grey),
-                Text(
-                  " Sudoeste - A 1.2km",
-                  style: TextStyle(color: Colors.grey),
-                ),
+                _buildTimerDisplay(),
               ],
             ),
             const SizedBox(height: 20),
+            Row(
+              children: [
+                Icon(Icons.near_me, size: 16, color: widget.primaryGold),
+                const Text(
+                  " Setor Sudoeste - 0.8km",
+                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
+              height: 50,
               child: ElevatedButton(
                 onPressed: widget.onAccept,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blueGrey.shade800,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  backgroundColor: widget.primaryGold,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
                 child: const Text(
-                  "ACEITAR ENTREGA",
+                  "ACEITAR E NOTIFICAR CLIENTE",
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTimerDisplay() {
+    final bool isUrgent = _timeLeft.inMinutes < 5;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: isUrgent ? Colors.red.withOpacity(0.2) : Colors.black,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isUrgent ? Colors.red : widget.primaryGold,
+          width: 1,
+        ),
+      ),
+      child: Text(
+        "${_timeLeft.inMinutes.abs().toString().padLeft(2, '0')}:${(_timeLeft.inSeconds.abs() % 60).toString().padLeft(2, '0')}",
+        style: TextStyle(
+          color: isUrgent ? Colors.red : widget.primaryGold,
+          fontSize: 22,
+          fontWeight: FontWeight.bold,
+          fontFamily: 'Courier',
         ),
       ),
     );
