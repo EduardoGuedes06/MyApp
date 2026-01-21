@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'views/login_view.dart';
+import 'views/login_view.dart'; // Garanta que está chamando o Login
 
 void main() {
   runApp(

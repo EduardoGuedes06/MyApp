@@ -2,11 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/mock_service.dart';
+import '../login_view.dart'; // Importe para o logout funcionar
 
 class SellerDashboard extends StatelessWidget {
   final MockService _service = MockService();
-
-  // Identidade Visual
   final Color primaryGold = const Color(0xFFD4AF37);
   final Color darkBg = const Color(0xFF121212);
   final Color surfaceDark = const Color(0xFF1E1E1E);
@@ -23,7 +22,7 @@ class SellerDashboard extends StatelessWidget {
           backgroundColor: surfaceDark,
           elevation: 0,
           title: Text(
-            "CENTRAL DE ENTREGAS",
+            "PAINEL LOGÍSTICO",
             style: TextStyle(
               color: primaryGold,
               letterSpacing: 2,
@@ -32,63 +31,60 @@ class SellerDashboard extends StatelessWidget {
             ),
           ),
           leading: IconButton(
-            icon: Icon(Icons.logout, color: primaryGold),
-            onPressed: () => Navigator.pushReplacementNamed(context, '/'),
+            icon: Icon(Icons.logout, color: Colors.redAccent.withOpacity(0.8)),
+            onPressed: () {
+              // LOGOUT SEGURO
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginView()),
+                (route) => false,
+              );
+            },
           ),
           bottom: TabBar(
             indicatorColor: primaryGold,
             labelColor: primaryGold,
             unselectedLabelColor: Colors.grey,
             tabs: const [
-              Tab(text: "PEDIDOS", icon: Icon(Icons.radar)),
-              Tab(text: "HISTÓRICO", icon: Icon(Icons.checklist_rtl)),
+              Tab(text: "DISPONÍVEIS", icon: Icon(Icons.radar)),
+              Tab(text: "MINHAS ATIVAS", icon: Icon(Icons.local_shipping)),
             ],
           ),
         ),
-        body: TabBarView(children: [_buildActiveOrders(), _buildHistory()]),
+        body: TabBarView(
+          children: [_buildAvailableOrders(), _buildMyActiveOrders()],
+        ),
       ),
     );
   }
 
-  Widget _buildActiveOrders() {
+  Widget _buildAvailableOrders() {
     return StreamBuilder<List<Order>>(
       stream: _service.ordersStream,
       builder: (context, snapshot) {
-        final actives =
+        final available =
             snapshot.data
-                ?.where((o) => o.status == OrderStatus.pending)
+                ?.where((o) => o.status == OrderStatus.waitingSeller)
                 .toList() ??
             [];
 
-        if (actives.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.nights_stay_outlined,
-                  size: 60,
-                  color: Colors.grey.shade800,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  "Nenhum pedido no radar no momento",
-                  style: TextStyle(color: Colors.grey.shade600),
-                ),
-              ],
-            ),
-          );
+        if (available.isEmpty) {
+          return _buildEmptyState("Nenhum pedido aguardando entregador.");
         }
 
         return ListView.builder(
           padding: const EdgeInsets.all(16),
-          itemCount: actives.length,
+          itemCount: available.length,
           itemBuilder: (context, index) {
             return OrderCard(
-              order: actives[index],
+              order: available[index],
               primaryGold: primaryGold,
               surfaceDark: surfaceDark,
-              onAccept: () => _service.acceptOrder(actives[index].id),
+              buttonLabel: "ACEITAR ENTREGA",
+              onAction: () => _service.entregadorSolicitaEntrega(
+                available[index].id,
+                "ENTREGADOR_01", // Simulação de ID
+              ),
             );
           },
         );
@@ -96,68 +92,82 @@ class SellerDashboard extends StatelessWidget {
     );
   }
 
-  Widget _buildHistory() {
+  Widget _buildMyActiveOrders() {
     return StreamBuilder<List<Order>>(
       stream: _service.ordersStream,
       builder: (context, snapshot) {
-        final history =
+        final myOrders =
             snapshot.data
-                ?.where((o) => o.status == OrderStatus.accepted)
+                ?.where(
+                  (o) =>
+                      (o.status == OrderStatus.waitingAdminDoc ||
+                          o.status == OrderStatus.inTransit) &&
+                      o.sellerId == "ENTREGADOR_01",
+                ) // Filtra pelo ID simulado
                 .toList() ??
             [];
 
-        if (history.isEmpty) {
-          return Center(
-            child: Text(
-              "Histórico vazio hoje.",
-              style: TextStyle(color: Colors.grey.shade700),
-            ),
-          );
+        if (myOrders.isEmpty) {
+          return _buildEmptyState("Você não tem entregas ativas.");
         }
 
-        return ListView.separated(
+        return ListView.builder(
           padding: const EdgeInsets.all(16),
-          itemCount: history.length,
-          separatorBuilder: (_, __) => const Divider(color: Colors.white10),
+          itemCount: myOrders.length,
           itemBuilder: (context, index) {
-            final h = history[index];
-            return ListTile(
-              leading: Icon(Icons.check_circle_outline, color: primaryGold),
-              title: Text(
-                h.product.realName,
-                style: const TextStyle(color: Colors.white),
-              ),
-              subtitle: Text(
-                "Entregue às ${h.createdAt.hour}:${h.createdAt.minute}",
-                style: const TextStyle(color: Colors.grey),
-              ),
-              trailing: Text(
-                "R\$ ${h.product.price.toStringAsFixed(2)}",
-                style: TextStyle(
-                  color: primaryGold,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+            final order = myOrders[index];
+            bool canFinalize = order.status == OrderStatus.inTransit;
+
+            return OrderCard(
+              order: order,
+              primaryGold: primaryGold,
+              surfaceDark: surfaceDark,
+              buttonLabel: canFinalize
+                  ? "CONFIRMAR ENTREGA"
+                  : "AGUARDANDO ADMIN",
+              isLocked: !canFinalize,
+              onAction: canFinalize
+                  ? () => _service
+                        .finalizarPedido(order.id, false) // false = Entregador
+                  : () {},
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildEmptyState(String text) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.inbox, size: 50, color: surfaceDark),
+          const SizedBox(height: 10),
+          Text(text, style: const TextStyle(color: Colors.grey)),
+        ],
+      ),
     );
   }
 }
 
+// MANTIVE SEU CARD COM CRONÔMETRO (ESTÁ ÓTIMO)
 class OrderCard extends StatefulWidget {
   final Order order;
   final Color primaryGold;
   final Color surfaceDark;
-  final VoidCallback onAccept;
+  final String buttonLabel;
+  final VoidCallback onAction;
+  final bool isLocked;
 
   const OrderCard({
     super.key,
     required this.order,
     required this.primaryGold,
     required this.surfaceDark,
-    required this.onAccept,
+    required this.onAction,
+    required this.buttonLabel,
+    this.isLocked = false,
   });
 
   @override
@@ -203,6 +213,7 @@ class _OrderCardState extends State<OrderCard> {
       child: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -210,19 +221,19 @@ class _OrderCardState extends State<OrderCard> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "ITEM DO PEDIDO",
-                      style: TextStyle(
-                        color: Colors.grey,
-                        fontSize: 10,
-                        letterSpacing: 1,
-                      ),
-                    ),
                     Text(
-                      widget.order.product.realName,
+                      "PEDIDO #${widget.order.id.split('-').last}",
+                      style: const TextStyle(color: Colors.grey, fontSize: 10),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget
+                          .order
+                          .product
+                          .realName, // Entregador vê o nome REAL
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 20,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -232,31 +243,24 @@ class _OrderCardState extends State<OrderCard> {
               ],
             ),
             const SizedBox(height: 20),
-            Row(
-              children: [
-                Icon(Icons.near_me, size: 16, color: widget.primaryGold),
-                const Text(
-                  " Setor Sudoeste - 0.8km",
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
-                ),
-              ],
-            ),
+            _buildRouteInfo("CLIENTE", widget.order.userLocation),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                onPressed: widget.onAccept,
+                onPressed: widget.isLocked ? null : widget.onAction,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: widget.primaryGold,
                   foregroundColor: Colors.black,
+                  disabledBackgroundColor: Colors.white10,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: const Text(
-                  "ACEITAR E NOTIFICAR CLIENTE",
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                child: Text(
+                  widget.buttonLabel,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -267,26 +271,43 @@ class _OrderCardState extends State<OrderCard> {
   }
 
   Widget _buildTimerDisplay() {
-    final bool isUrgent = _timeLeft.inMinutes < 5;
+    final bool isUrgent = _timeLeft.inMinutes < 10;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: isUrgent ? Colors.red.withOpacity(0.2) : Colors.black,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isUrgent ? Colors.red : widget.primaryGold,
-          width: 1,
-        ),
+        border: Border.all(color: isUrgent ? Colors.red : widget.primaryGold),
       ),
       child: Text(
-        "${_timeLeft.inMinutes.abs().toString().padLeft(2, '0')}:${(_timeLeft.inSeconds.abs() % 60).toString().padLeft(2, '0')}",
+        "${_timeLeft.inMinutes}:${(_timeLeft.inSeconds % 60).toString().padLeft(2, '0')}",
         style: TextStyle(
           color: isUrgent ? Colors.red : widget.primaryGold,
-          fontSize: 22,
+          fontSize: 18,
           fontWeight: FontWeight.bold,
           fontFamily: 'Courier',
         ),
       ),
+    );
+  }
+
+  Widget _buildRouteInfo(String label, String value) {
+    return Row(
+      children: [
+        Icon(Icons.location_on, size: 14, color: widget.primaryGold),
+        const SizedBox(width: 8),
+        Text(
+          "$label: ",
+          style: const TextStyle(color: Colors.grey, fontSize: 12),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../services/mock_service.dart';
-import 'client/client_home.dart';
+import 'client/user_main_screen.dart';
 import 'seller/seller_dashboard.dart';
 import 'admin/admin_panel.dart';
 import 'register_finalize_view.dart';
-import 'analysis_request_view.dart'; // Importe a nova página aqui
+import 'analysis_request_view.dart';
 
 class LoginView extends StatefulWidget {
   const LoginView({super.key});
@@ -19,9 +19,9 @@ class _LoginViewState extends State<LoginView> {
   final _service = MockService();
 
   // Estilo de cores da Tabacaria
-  final Color primaryGold = const Color(0xFFD4AF37); // Dourado Envelhecido
-  final Color darkBg = const Color(0xFF121212); // Preto Grafite
-  final Color surfaceDark = const Color(0xFF1E1E1E); // Cinza Elevado
+  final Color primaryGold = const Color(0xFFD4AF37);
+  final Color darkBg = const Color(0xFF121212);
+  final Color surfaceDark = const Color(0xFF1E1E1E);
 
   void _tentarLogar() {
     final login = _emailController.text.trim().toLowerCase();
@@ -34,14 +34,14 @@ class _LoginViewState extends State<LoginView> {
 
       switch (perfil) {
         case 'ADMIN':
-          proximaTela = AdminPanel();
+          proximaTela = const AdminPanel();
           break;
         case 'VENDEDOR':
           proximaTela = SellerDashboard();
           break;
         case 'CLIENTE':
         default:
-          proximaTela = ClientHome();
+          proximaTela = const UserMainScreen();
           break;
       }
 
@@ -139,10 +139,9 @@ class _LoginViewState extends State<LoginView> {
 
               const SizedBox(height: 24),
 
-              // AÇÕES DE CADASTRO ATUALIZADAS
+              // AÇÕES DE CADASTRO
               TextButton(
                 onPressed: () {
-                  // NAVEGAÇÃO PARA A NOVA PÁGINA EM VEZ DO MODAL
                   Navigator.push(
                     context,
                     MaterialPageRoute(
