@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // Para copiar o código para o clipboard
 import '../../services/mock_service.dart';
 
 class AdminPanel extends StatelessWidget {
@@ -10,33 +11,21 @@ class AdminPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Controle de Acessos"),
+        title: const Text("Triagem de Perfis"),
         backgroundColor: Colors.red.shade900,
         foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share),
-            onPressed: () {
-              _service.liberarAcesso("vendedor_novo@bio.com", "LINK-GERADO");
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text("Acesso para Vendedor liberado via link!"),
-                ),
-              );
-            },
-          ),
-        ],
       ),
       body: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _service.solicitacoesStream,
         builder: (context, snapshot) {
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return const Center(
-              child: Text("Nenhuma solicitação de acesso pendente."),
+              child: Text("Nenhum pedido de análise pendente."),
             );
           }
 
           final lista = snapshot.data!;
+          // Ordenação por data: Mais recentes primeiro
           lista.sort(
             (a, b) => (b['data'] as DateTime).compareTo(a['data'] as DateTime),
           );
@@ -45,48 +34,93 @@ class AdminPanel extends StatelessWidget {
             itemCount: lista.length,
             itemBuilder: (context, index) {
               final solicitacao = lista[index];
+              final DateTime data = solicitacao['data'];
               final String dataFormatada =
-                  "${solicitacao['data'].day}/${solicitacao['data'].month} ${solicitacao['data'].hour}:${solicitacao['data'].minute}";
+                  "${data.day}/${data.month} ${data.hour}:${data.minute.toString().padLeft(2, '0')}";
 
               return Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                elevation: 3,
                 child: ListTile(
                   isThreeLine: true,
-                  leading: CircleAvatar(
-                    backgroundColor: solicitacao['tipo'] == 'VENDEDOR'
-                        ? Colors.blue
-                        : Colors.green,
-                    child: Icon(
-                      solicitacao['tipo'] == 'VENDEDOR'
-                          ? Icons.delivery_dining
-                          : Icons.person,
-                      color: Colors.white,
-                    ),
+                  leading: const CircleAvatar(
+                    backgroundColor: Colors.grey,
+                    child: Icon(Icons.assignment_ind, color: Colors.white),
                   ),
                   title: Text(
-                    "${solicitacao['nome']} [${solicitacao['tipo']}]",
+                    solicitacao['nome'],
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   subtitle: Text(
                     "E-mail: ${solicitacao['email']}\n"
-                    "Dispositivo: ${solicitacao['dispositivo']}\n"
+                    "CPF: ${solicitacao['cpf']}\n"
                     "Data: $dataFormatada",
                   ),
                   trailing: ElevatedButton(
-                    onPressed: () => _service.liberarAcesso(
-                      solicitacao['email'],
-                      solicitacao['id'],
-                    ),
+                    onPressed: () {
+                      // Gera o convite e remove da fila
+                      String codigo = _service.aprovarEGerarConvite(
+                        solicitacao['id'],
+                      );
+
+                      // Mostra o código gerado para o Admin copiar/enviar
+                      _mostrarCodigoGerado(
+                        context,
+                        codigo,
+                        solicitacao['nome'],
+                      );
+                    },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green.shade700,
+                      backgroundColor: Colors.blue.shade800,
                       foregroundColor: Colors.white,
                     ),
-                    child: const Text("LIBERAR"),
+                    child: const Text("GERAR CONVITE"),
                   ),
                 ),
               );
             },
           );
         },
+      ),
+    );
+  }
+
+  // Dialog para exibir o código gerado
+  void _mostrarCodigoGerado(BuildContext context, String codigo, String nome) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text("Convite para $nome"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("Código gerado com sucesso:"),
+            const SizedBox(height: 15),
+            SelectableText(
+              codigo,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Colors.green,
+                letterSpacing: 2,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: codigo));
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text("Código copiado para a área de transferência!"),
+                ),
+              );
+            },
+            child: const Text("COPIAR E FECHAR"),
+          ),
+        ],
       ),
     );
   }
