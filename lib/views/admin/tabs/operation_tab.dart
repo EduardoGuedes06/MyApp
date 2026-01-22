@@ -55,14 +55,23 @@ class OperationTab extends StatelessWidget {
           itemCount: lista.length,
           itemBuilder: (context, index) {
             final s = lista[index];
+            final String perfilSolicitado =
+                s['perfil'] ?? "CLIENTE"; // PEGA O PERFIL
+
             return _AdminCard(
               title: s['nome'],
-              subtitle: "CPF: ${s['cpf']}\nEmail: ${s['email']}",
-              buttonLabel: "APROVAR CADASTRO",
+              // EXIBE O PERFIL NO SUBTITLE
+              subtitle:
+                  "PERFIL: $perfilSolicitado\nCPF: ${s['cpf']}\nEmail: ${s['email']}",
+              buttonLabel: "APROVAR $perfilSolicitado",
+              // MUDA A COR SE FOR VENDEDOR/ENTREGADOR
+              color: perfilSolicitado == "VENDEDOR"
+                  ? Colors.blueAccent
+                  : const Color(0xFFD4AF37),
               onPressed: () => _confirmarAcao(
                 context,
                 "APROVAR USUÁRIO",
-                "Deseja gerar um convite para ${s['nome']}?",
+                "Deseja gerar um convite de $perfilSolicitado para ${s['nome']}?",
                 () => service.aprovarEGerarConvite(s['id']),
               ),
             );

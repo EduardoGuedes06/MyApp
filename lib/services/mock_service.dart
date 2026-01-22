@@ -34,6 +34,7 @@ class MockService {
   Map<String, List<Map<String, dynamic>>> _notificacoesUsuarios = {};
 
   List<String> _codigosConvite = ["VIP2026"];
+  Map<String, String> _perfilPorCodigo = {};
   List<Map<String, dynamic>> _filaAnalise = [];
   List<Order> _orders = [];
   final List<Map<String, dynamic>> _carrinhoTemporario = [];
@@ -98,6 +99,7 @@ class MockService {
         'enderecos': _enderecosUsuarios,
         'notificacoes': _notificacoesUsuarios,
         'pedidos': ordersJson,
+        'perfilPorCodigo': _perfilPorCodigo, // ADICIONE ESTA LINHA
       });
       await file.writeAsString(jsonContent);
     } catch (e) {
@@ -121,8 +123,11 @@ class MockService {
             (k, v) => MapEntry(k, Map<String, String>.from(v)),
           ),
         );
-        _codigosConvite = List<String>.from(data['codigos']);
         _filaAnalise = List<Map<String, dynamic>>.from(data['fila']);
+        _codigosConvite = List<String>.from(data['codigos']);
+        _perfilPorCodigo = Map<String, String>.from(
+          data['perfilPorCodigo'] ?? {},
+        ); // ADICIONE ESTA LINHA
 
         _enderecosUsuarios = (data['enderecos'] as Map)
             .cast<String, List<dynamic>>()
@@ -370,16 +375,6 @@ class MockService {
 
   bool validarCodigo(String codigo) => _codigosConvite.contains(codigo.trim());
 
-  String aprovarEGerarConvite(String id) {
-    final codigo =
-        "CONV-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}";
-    _codigosConvite.add(codigo);
-    _filaAnalise.removeWhere((item) => item['id'] == id);
-    _salvarDadosNoDisco();
-    _notificarStreams();
-    return codigo;
-  }
-
   void atualizarStreamAdmin() => _notificarStreams();
 
   void entregadorSolicitaEntrega(String orderId, String sellerId) {
@@ -396,25 +391,47 @@ class MockService {
     required String nome,
     required String email,
     required String cpf,
+    required String perfil, // Parâmetro adicionado
   }) {
     _filaAnalise.add({
       'id': DateTime.now().millisecondsSinceEpoch.toString(),
       'nome': nome,
       'email': email.trim().toLowerCase(),
       'cpf': cpf,
+      'perfil': perfil, // Salvo na fila
       'data': DateTime.now().toIso8601String(),
     });
     _salvarDadosNoDisco();
     _notificarStreams();
   }
 
+  String aprovarEGerarConvite(String id) {
+    // Recupera a solicitação para saber o perfil pretendido
+    final solicitacao = _filaAnalise.firstWhere((item) => item['id'] == id);
+    final perfilAprovado = solicitacao['perfil'] ?? "CLIENTE";
+
+    final codigo =
+        "CONV-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}";
+
+    _codigosConvite.add(codigo);
+    _perfilPorCodigo[codigo] = perfilAprovado; // Vincula o código ao perfil
+
+    _filaAnalise.removeWhere((item) => item['id'] == id);
+    _salvarDadosNoDisco();
+    _notificarStreams();
+    return codigo;
+  }
+
   void finalizarCadastro(String email, String senha, String codigo) {
+    final perfilDefinido = _perfilPorCodigo[codigo.trim()] ?? "CLIENTE";
     _usuariosAtivos[email.trim().toLowerCase()] = {
       "senha": senha,
-      "perfil": "CLIENTE",
+      "perfil": perfilDefinido,
     };
+
     setSessao(email.trim().toLowerCase());
     _codigosConvite.remove(codigo.trim());
+    _perfilPorCodigo.remove(codigo.trim());
     _salvarDadosNoDisco();
     _notificarStreams();
   }
@@ -425,6 +442,7 @@ class MockService {
       _filaAnalise.clear();
       _enderecosUsuarios.clear();
       _notificacoesUsuarios.clear();
+      _perfilPorCodigo = {};
       _codigosConvite = ["VIP2026"];
       _usuariosAtivos = {
         "teste1": {"senha": "123", "perfil": "ADMIN"},
