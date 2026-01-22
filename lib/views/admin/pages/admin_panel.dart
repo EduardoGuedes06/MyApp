@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../services/mock_service.dart';
-import 'tabs/operation_tab.dart';
-import 'tabs/dashboard_tab.dart';
-import 'tabs/reports_tab.dart';
-import 'components/database_inspector.dart';
+import '../../../services/mock_service.dart';
+import '../tabs/operation_tab.dart';
+import '../tabs/dashboard_tab.dart';
+import '../tabs/reports_tab.dart';
+import '../components/database_inspector.dart';
 
 class AdminPanel extends StatefulWidget {
   const AdminPanel({super.key});
@@ -75,15 +75,55 @@ class _AdminPanelState extends State<AdminPanel> {
         backgroundColor: surfaceDark,
         elevation: 0,
         centerTitle: true,
-        leading: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.storage, size: 20),
-              color: primaryGold,
-              onPressed: () => DatabaseInspector.show(context, _service),
-            ),
-          ],
+        leadingWidth: 100,
+        leading: StreamBuilder<void>(
+          stream: _service.userDataStream,
+          builder: (context, _) {
+            final contadores = _service.obterContadoresAdmin();
+            final int total =
+                (contadores['acessos'] ?? 0) + (contadores['pedidos'] ?? 0);
+
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.storage, size: 18),
+                  color: primaryGold,
+                  onPressed: () => DatabaseInspector.show(context, _service),
+                ),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.notifications_none, size: 20),
+                      color: primaryGold,
+                      onPressed: () {},
+                    ),
+                    if (total > 0)
+                      Positioned(
+                        right: 8,
+                        top: 10,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            "$total",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 7,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
         title: Text(
           "CONTROL CENTER",

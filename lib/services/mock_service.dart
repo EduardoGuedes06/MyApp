@@ -29,7 +29,7 @@ class MockService {
     "teste2": {"senha": "123", "perfil": "VENDEDOR"},
     "teste3": {"senha": "123", "perfil": "CLIENTE"},
   };
-
+  List<Map<String, dynamic>> _historicoAcessos = [];
   Map<String, List<Map<String, dynamic>>> _enderecosUsuarios = {};
   Map<String, List<Map<String, dynamic>>> _notificacoesUsuarios = {};
 
@@ -72,6 +72,7 @@ class MockService {
               'createdAt': o.createdAt.toIso8601String(),
               'status': o.status.index,
               'userLocation': o.userLocation,
+              'historicoAcessos': _historicoAcessos,
               'sellerId': o.sellerId,
               'securityCode': o.securityCode,
               'estimatedDelivery': o.estimatedDelivery.toIso8601String(),
@@ -117,7 +118,8 @@ class MockService {
       if (await file.exists()) {
         final content = await file.readAsString();
         final data = json.decode(content);
-
+        _historicoAcessos =
+            List<Map<String, dynamic>>.from(data['historicoAcessos'] ?? []);
         _usuariosAtivos = Map<String, Map<String, String>>.from(
           (data['usuarios'] as Map).map(
             (k, v) => MapEntry(k, Map<String, String>.from(v)),
@@ -168,8 +170,7 @@ class MockService {
                     id: i['product']['id'].toString(),
                     realName: i['product']['realName'].toString(),
                     disguisedName: i['product']['disguisedName'].toString(),
-                    price:
-                        double.tryParse(i['product']['price'].toString()) ??
+                    price: double.tryParse(i['product']['price'].toString()) ??
                         0.0,
                   ),
                 );
@@ -244,11 +245,11 @@ class MockService {
       _orders.where((o) => o.userId == _usuarioLogadoId).toList();
 
   bool possuiPedidoAtivo() => _orders.any(
-    (o) =>
-        o.userId == _usuarioLogadoId &&
-        o.status != OrderStatus.delivered &&
-        o.status != OrderStatus.rejected,
-  );
+        (o) =>
+            o.userId == _usuarioLogadoId &&
+            o.status != OrderStatus.delivered &&
+            o.status != OrderStatus.rejected,
+      );
 
   void adicionarAoCarrinho(Product product, int quantidade) {
     _carrinhoTemporario.add({'product': product, 'qty': quantidade});
@@ -263,8 +264,8 @@ class MockService {
   void criarPedido(String localizacao) {
     if (possuiPedidoAtivo() || _carrinhoTemporario.isEmpty) return;
 
-    final String code = (1000 + (DateTime.now().millisecondsSinceEpoch % 9000))
-        .toString();
+    final String code =
+        (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString();
     final DateTime prediction = DateTime.now().add(const Duration(minutes: 30));
 
     _orders.add(
@@ -304,9 +305,8 @@ class MockService {
   void triagemAdminPedido(String orderId, bool aprovado) {
     final index = _orders.indexWhere((o) => o.id == orderId);
     if (index != -1) {
-      _orders[index].status = aprovado
-          ? OrderStatus.waitingSeller
-          : OrderStatus.rejected;
+      _orders[index].status =
+          aprovado ? OrderStatus.waitingSeller : OrderStatus.rejected;
       _salvarDadosNoDisco();
       _notificarStreams();
     }
@@ -406,20 +406,68 @@ class MockService {
   }
 
   String aprovarEGerarConvite(String id) {
-    // Recupera a solicitação para saber o perfil pretendido
     final solicitacao = _filaAnalise.firstWhere((item) => item['id'] == id);
     final perfilAprovado = solicitacao['perfil'] ?? "CLIENTE";
-
     final codigo =
         "CONV-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}";
 
     _codigosConvite.add(codigo);
-    _perfilPorCodigo[codigo] = perfilAprovado; // Vincula o código ao perfil
+    _perfilPorCodigo[codigo] = perfilAprovado;
+
+    _historicoAcessos.add({
+      ...solicitacao,
+      'status': 'APROVADO',
+      'codigoGerado': codigo,
+      'dataHistorico': DateTime.now().toIso8601String(),
+    });
 
     _filaAnalise.removeWhere((item) => item['id'] == id);
     _salvarDadosNoDisco();
     _notificarStreams();
     return codigo;
+  }
+
+  Map<String, int> obterContadoresAdmin() {
+    return {
+      'acessos': _filaAnalise.length,
+      'pedidos': _orders
+          .where((o) =>
+              o.status == OrderStatus.waitingAdmin ||
+              o.status == OrderStatus.waitingAdminDoc)
+          .length,
+    };
+  }
+
+  List<Map<String, dynamic>> obterRelatorioMisto() {
+    List<Map<String, dynamic>> listagem = [];
+
+    for (var o in _orders) {
+      listagem.add({
+        'tipo': 'PEDIDO',
+        'data': o.createdAt,
+        'titulo':
+            "PEDIDO #${o.id.split('-').last.substring(0, 5)}", // ADICIONADO
+        'subtitulo':
+            "Valor: R\$ ${o.totalAmount.toStringAsFixed(2)}", // ADICIONADO
+        'item': o
+      });
+    }
+
+    for (var a in _historicoAcessos) {
+      listagem.add({
+        'tipo': 'ACESSO',
+        'data': DateTime.parse(
+            a['dataHistorico'] ?? DateTime.now().toIso8601String()),
+        'titulo':
+            "ACESSO: ${a['nome']?.toString().toUpperCase() ?? 'N/A'}", // ADICIONADO
+        'subtitulo': "Perfil: ${a['perfil'] ?? 'CLIENTE'}", // ADICIONADO
+        'item': a
+      });
+    }
+
+    listagem.sort(
+        (a, b) => (b['data'] as DateTime).compareTo(a['data'] as DateTime));
+    return listagem;
   }
 
   void finalizarCadastro(String email, String senha, String codigo) {
@@ -434,6 +482,34 @@ class MockService {
     _perfilPorCodigo.remove(codigo.trim());
     _salvarDadosNoDisco();
     _notificarStreams();
+  }
+
+  Map<String, dynamic> obterDadosDashboard() {
+    final entregues =
+        _orders.where((o) => o.status == OrderStatus.delivered).toList();
+
+    double faturamentoTotal = 0;
+    for (var o in entregues) {
+      faturamentoTotal += o.totalAmount;
+    }
+
+    final agora = DateTime.now();
+    double faturamentoHoje = 0;
+    for (var o in entregues) {
+      if (o.createdAt.day == agora.day && o.createdAt.month == agora.month) {
+        faturamentoHoje += o.totalAmount;
+      }
+    }
+
+    return {
+      'faturamentoTotal': faturamentoTotal,
+      'faturamentoHoje': faturamentoHoje,
+      'qtdPedidos': _orders.length,
+      'qtdAcessos': _historicoAcessos.length,
+      'taxaConversao': _filaAnalise.isEmpty
+          ? "100%"
+          : "${((_historicoAcessos.length / (_filaAnalise.length + _historicoAcessos.length)) * 100).toStringAsFixed(0)}%",
+    };
   }
 
   Future<void> resetarBancoCompleto() async {

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/mock_service.dart';
 import 'client/user_main_screen.dart';
 import 'seller/seller_dashboard.dart';
-import 'admin/admin_panel.dart';
+import 'admin/pages/admin_panel.dart';
 import 'register_finalize_view.dart';
 import 'analysis_request_view.dart';
 

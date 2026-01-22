@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../services/mock_service.dart';
-import '../../models/models.dart';
+import '../../../../services/mock_service.dart';
+import '../../../../models/models.dart';
 
 class OrderAnalysisPage extends StatelessWidget {
   final String orderId;
