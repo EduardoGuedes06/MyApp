@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:app/services/notification_service.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/models.dart';
 
 class MockService {
   static final MockService _instance = MockService._internal();
+  final NotificationService _notificationService = NotificationService();
   factory MockService() => _instance;
 
   MockService._internal() {
@@ -70,11 +72,8 @@ class MockService {
               'status': o.status.index,
               'userLocation': o.userLocation,
               'sellerId': o.sellerId,
-              'userConfirmed': o.userConfirmed,
-              'sellerConfirmed': o.sellerConfirmed,
-              'securityCode': o.securityCode, // NOVO CAMPO
-              'estimatedDelivery': o.estimatedDelivery
-                  .toIso8601String(), // NOVO CAMPO
+              'securityCode': o.securityCode,
+              'estimatedDelivery': o.estimatedDelivery.toIso8601String(),
               'items': o.items
                   .map(
                     (i) => {
@@ -153,15 +152,10 @@ class MockService {
               status: OrderStatus.values[statusIndex],
               userLocation: o['userLocation'].toString(),
               sellerId: o['sellerId']?.toString(),
-              userConfirmed: o['userConfirmed'] ?? false,
-              sellerConfirmed: o['sellerConfirmed'] ?? false,
-              securityCode:
-                  o['securityCode']?.toString() ?? "0000", // NOVO CAMPO
+              securityCode: o['securityCode']?.toString() ?? "0000",
               estimatedDelivery: o['estimatedDelivery'] != null
                   ? DateTime.parse(o['estimatedDelivery'])
-                  : DateTime.now().add(
-                      const Duration(minutes: 30),
-                    ), // NOVO CAMPO
+                  : DateTime.now().add(const Duration(minutes: 30)),
               items: (o['items'] as List).map((i) {
                 return OrderItem(
                   quantity: int.tryParse(i['quantity'].toString()) ?? 1,
@@ -226,6 +220,7 @@ class MockService {
   void criarNotificacao(String titulo, String corpo, String tipoIcone) {
     final id = _usuarioLogadoId;
     if (id == null) return;
+
     _notificacoesUsuarios[id] ??= [];
     _notificacoesUsuarios[id]!.insert(0, {
       "titulo": titulo,
@@ -234,6 +229,8 @@ class MockService {
       "hora":
           "${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}",
     });
+    _notificationService.showInstantNotification(titulo, corpo);
+
     _salvarDadosNoDisco();
     _userDataStream.add(null);
   }
@@ -316,28 +313,49 @@ class MockService {
       _orders[index].status = OrderStatus.inTransit;
       _salvarDadosNoDisco();
       _notificarStreams();
+      criarNotificacao(
+        "Saiu para Entrega",
+        "O entregador está a caminho!",
+        "moped",
+      );
     }
   }
 
   void finalizarPedido(String orderId, bool isUser) {
     final index = _orders.indexWhere((o) => o.id == orderId);
-    if (index != -1) {
-      if (isUser) {
-        _orders[index].userConfirmed = true;
-      } else {
-        _orders[index].sellerConfirmed = true;
-      }
+    if (index == -1) return;
 
-      if (_orders[index].userConfirmed && _orders[index].sellerConfirmed) {
-        _orders[index].status = OrderStatus.delivered;
-        if (isUser) {
-          criarNotificacao("Sucesso!", "Pedido entregue com sucesso.", "check");
-        }
-      }
+    final order = _orders[index];
 
-      _salvarDadosNoDisco();
-      _notificarStreams();
+    if (!isUser) {
+      if (order.status == OrderStatus.inTransit) {
+        order.status = OrderStatus.arrived;
+        criarNotificacao(
+          "Entregador Chegou",
+          "O pedido está na sua porta!",
+          "location_on",
+        );
+      } else if (order.status == OrderStatus.arrived) {
+        order.status = OrderStatus.waitingCustomerConfirmation;
+        criarNotificacao(
+          "Entrega Realizada",
+          "Confirme o recebimento no app.",
+          "check_circle",
+        );
+      }
+    } else {
+      if (order.status.index >= 4 && order.status.index <= 6) {
+        order.status = OrderStatus.delivered;
+        criarNotificacao(
+          "Pedido Concluído",
+          "Obrigado por comprar conosco!",
+          "done_all",
+        );
+      }
     }
+
+    _salvarDadosNoDisco();
+    _notificarStreams();
   }
 
   String? obterPerfil(String login, String senha) {

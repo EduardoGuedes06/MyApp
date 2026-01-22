@@ -22,8 +22,9 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
   final Color primaryGold = const Color(0xFFD4AF37);
 
   double _dragPosition = 0;
-  bool _isAccepted = false;
   int _tentativas = 0;
+
+  // Lógica de finalização padrão (Muda o status para 6)
   void _finalizarEtapaEntregador() {
     _service.finalizarPedido(widget.order.id, false);
     setState(() {});
@@ -59,8 +60,7 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
     } else {
       setState(() {
         _tentativas++;
-        _isAccepted = false;
-        _dragPosition = 0;
+        _dragPosition = 0; // Reseta a moto para forçar novo arrasto se quiser
         _codeController.clear();
       });
 
@@ -69,9 +69,7 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              "Código incorreto! Arraste a moto novamente ($_tentativas/3)",
-            ),
+            content: Text("Código incorreto! Tente novamente ($_tentativas/3)"),
             backgroundColor: Colors.orange,
           ),
         );
@@ -91,7 +89,7 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
   }
 
   void _rejeitarPedido() {
-    _service.triagemAdminPedido(widget.order.id, false);
+    _service.triagemAdminPedido(widget.order.id, false); // Status 8
     widget.onVoltar();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -100,6 +98,39 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
         ),
         backgroundColor: Colors.red,
         duration: Duration(seconds: 5),
+      ),
+    );
+  }
+
+  void _marcarChegadaNoLocal() {
+    _service.finalizarPedido(widget.order.id, false); // Muda de 4 para 5
+    setState(() {
+      _dragPosition = 0;
+    });
+  }
+
+  Widget _buildReceiptSection(bool isSuccess) {
+    return Center(
+      child: Column(
+        children: [
+          Icon(
+            isSuccess ? Icons.verified : Icons.cancel,
+            color: isSuccess ? Colors.green : Colors.red,
+            size: 50,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            isSuccess ? "ENTREGA CONCLUÍDA" : "PEDIDO CANCELADO",
+            style: TextStyle(
+              color: isSuccess ? Colors.green : Colors.red,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const Text(
+            "Este pedido já foi processado e arquivado.",
+            style: TextStyle(color: Colors.white30, fontSize: 11),
+          ),
+        ],
       ),
     );
   }
@@ -128,7 +159,6 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
                 color: Colors.white,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                letterSpacing: 1,
               ),
             ),
           ],
@@ -136,10 +166,6 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
         content: const Text(
           "Você confirma a entrega sem o código de segurança?\n\nEsta ação transfere a responsabilidade por qualquer contestação diretamente para você.",
           style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.5),
-        ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 10,
         ),
         actions: [
           TextButton(
@@ -152,9 +178,6 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -178,66 +201,25 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
     return StreamBuilder<List<Order>>(
       stream: _service.ordersStream,
       builder: (context, snapshot) {
-        // Busca a versão em tempo real do pedido no Stream
         final allOrders = snapshot.data ?? [];
         final currentOrder = allOrders.firstWhere(
           (o) => o.id == widget.order.id,
           orElse: () => widget.order,
         );
 
-        // A trava agora depende das confirmações REAIS gravadas no MockService
-        bool jaFinalizadoPeloEntregador =
-            currentOrder.sellerConfirmed ||
-            currentOrder.status == OrderStatus.delivered;
+        // Mapeamento preciso para o fluxo 0-8
+        bool emRota = currentOrder.status == OrderStatus.inTransit; // 4
+        bool noLocal = currentOrder.status == OrderStatus.arrived; // 5
+        bool aguardandoCliente =
+            currentOrder.status == OrderStatus.waitingCustomerConfirmation; // 6
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Banner de Status Dinâmico
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                decoration: BoxDecoration(
-                  color: jaFinalizadoPeloEntregador
-                      ? Colors.blue.withOpacity(0.1)
-                      : Colors.white.withOpacity(0.05),
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(
-                    color: jaFinalizadoPeloEntregador
-                        ? Colors.blue
-                        : Colors.white10,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      jaFinalizadoPeloEntregador
-                          ? Icons.timer_outlined
-                          : Icons.map_outlined,
-                      color: jaFinalizadoPeloEntregador
-                          ? Colors.blue
-                          : primaryGold.withOpacity(0.5),
-                      size: 40,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      jaFinalizadoPeloEntregador
-                          ? "AGUARDANDO CONFIRMAÇÃO DO CLIENTE"
-                          : "MAPA DE ROTA ATIVO",
-                      style: TextStyle(
-                        color: jaFinalizadoPeloEntregador
-                            ? Colors.blue
-                            : Colors.grey,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              // HEADER DE STATUS
+              _buildHeaderStatus(emRota, noLocal, aguardandoCliente),
 
               const SizedBox(height: 25),
               _buildInfoTile("CLIENTE", currentOrder.userId),
@@ -253,175 +235,28 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
                 ),
               ),
               const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.03),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  children: [
-                    ...currentOrder.items.map(
-                      (item) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              "${item.quantity}x ${item.product.realName}",
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                            ),
-                            Text(
-                              "R\$ ${item.total.toStringAsFixed(2)}",
-                              style: const TextStyle(
-                                color: Colors.white54,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const Divider(color: Colors.white10, height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "TOTAL DO PEDIDO",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          "R\$ ${currentOrder.totalAmount.toStringAsFixed(2)}",
-                          style: TextStyle(
-                            color: primaryGold,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Row(
-                      children: [
-                        Icon(Icons.pix, color: Colors.green, size: 14),
-                        const SizedBox(width: 6),
-                        Text(
-                          "PAGAMENTO VIA PIX (APROVADO)",
-                          style: TextStyle(
-                            color: Colors.green,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              _buildCargaSummary(currentOrder),
 
               const SizedBox(height: 30),
-              if (!jaFinalizadoPeloEntregador) ...[
-                if (!_isAccepted) _buildSlideToAccept(),
 
-                if (_isAccepted) ...[
-                  const Center(
-                    child: Text(
-                      "CÓDIGO DE SEGURANÇA",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  TextField(
-                    controller: _codeController,
-                    keyboardType: TextInputType.number,
-                    maxLength: 4,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: primaryGold,
-                      fontSize: 36,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 20,
-                    ),
-                    decoration: InputDecoration(
-                      counterText: "",
-                      hintText: "0000",
-                      hintStyle: TextStyle(
-                        color: Colors.white.withOpacity(0.05),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryGold,
-                      ),
-                      onPressed: _confirmarCodigoManual,
-                      child: const Text(
-                        "VERIFICAR E FINALIZAR",
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  Center(
-                    child: TextButton(
-                      onPressed: _confirmarSemCodigo,
-                      child: const Text(
-                        "ENTREGUEI SEM O CÓDIGO (ASSUMIR RISCO)",
-                        style: TextStyle(color: Colors.white30, fontSize: 10),
-                      ),
-                    ),
-                  ),
-                ],
-              ] else ...[
-                Center(
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_outline,
-                        color: Colors.blue,
-                        size: 50,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        "VOCÊ FINALIZOU SUA PARTE",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        "O cliente tem 40 minutos para confirmar o recebimento.\nCaso não confirme, o pedido finalizará automaticamente.",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.5),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
+              if (emRota) ...[
+                _buildSlideToAccept(
+                  "ARRASTE A MOTO AO CHEGAR",
+                  _marcarChegadaNoLocal,
+                ),
+              ] else if (noLocal) ...[
+                _buildCodeSection(),
+              ] else if (aguardandoCliente) ...[
+                _buildWaitingSection(),
+              ] else if (currentOrder.status.index >= 7) ...[
+                _buildReceiptSection(
+                  currentOrder.status == OrderStatus.delivered,
                 ),
               ],
 
               const SizedBox(height: 40),
+
+              // BOTÃO DE AJUDA ÚNICO
               Center(
                 child: OutlinedButton.icon(
                   onPressed: () {},
@@ -443,7 +278,174 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
     );
   }
 
-  Widget _buildSlideToAccept() {
+  Widget _buildHeaderStatus(bool rota, bool local, bool espera) {
+    Color color = rota ? primaryGold : (local ? Colors.orange : Colors.blue);
+    IconData icon = rota
+        ? Icons.map_outlined
+        : (local ? Icons.pin_drop : Icons.timer_outlined);
+    String text = rota
+        ? "MAPA DE ROTA ATIVO"
+        : (local ? "NO LOCAL (VALIDAR CÓDIGO)" : "AGUARDANDO CLIENTE");
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: color.withOpacity(0.5)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 40),
+          const SizedBox(height: 8),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCargaSummary(Order order) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.03),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          ...order.items.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    "${item.quantity}x ${item.product.realName}",
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                  Text(
+                    "R\$ ${item.total.toStringAsFixed(2)}",
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(color: Colors.white10, height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                "TOTAL DO PEDIDO",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+              Text(
+                "R\$ ${order.totalAmount.toStringAsFixed(2)}",
+                style: TextStyle(
+                  color: primaryGold,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCodeSection() {
+    return Column(
+      children: [
+        const Center(
+          child: Text(
+            "CÓDIGO DE SEGURANÇA",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        const SizedBox(height: 15),
+        TextField(
+          controller: _codeController,
+          keyboardType: TextInputType.number,
+          maxLength: 4,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: primaryGold,
+            fontSize: 36,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 20,
+          ),
+          decoration: InputDecoration(
+            counterText: "",
+            hintText: "0000",
+            hintStyle: TextStyle(color: Colors.white10),
+          ),
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: primaryGold),
+            onPressed: _confirmarCodigoManual,
+            child: const Text(
+              "VERIFICAR E FINALIZAR",
+              style: TextStyle(
+                color: Colors.black,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: _confirmarSemCodigo,
+          child: const Text(
+            "ENTREGUEI SEM O CÓDIGO (ASSUMIR RISCO)",
+            style: TextStyle(color: Colors.white30, fontSize: 10),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWaitingSection() {
+    return Center(
+      child: Column(
+        children: [
+          const Icon(Icons.check_circle_outline, color: Colors.blue, size: 50),
+          const SizedBox(height: 12),
+          const Text(
+            "VOCÊ FINALIZOU SUA PARTE",
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            "O cliente recebeu uma notificação para confirmar.",
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlideToAccept(String label, VoidCallback onComplete) {
     return Container(
       width: double.infinity,
       height: 65,
@@ -453,14 +455,13 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
       ),
       child: Stack(
         children: [
-          const Center(
+          Center(
             child: Text(
-              "ARRASTE A MOTO PARA VALIDAR",
-              style: TextStyle(
+              label,
+              style: const TextStyle(
                 color: Colors.white30,
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
-                letterSpacing: 1,
               ),
             ),
           ),
@@ -471,12 +472,12 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
                 setState(() {
                   _dragPosition += details.delta.dx;
                   if (_dragPosition < 0) _dragPosition = 0;
-                  if (_dragPosition > 260) _dragPosition = 260;
+                  if (_dragPosition > 250) _dragPosition = 250;
                 });
               },
               onHorizontalDragEnd: (details) {
-                if (_dragPosition > 220) {
-                  setState(() => _isAccepted = true);
+                if (_dragPosition > 210) {
+                  onComplete();
                 } else {
                   setState(() => _dragPosition = 0);
                 }
@@ -487,14 +488,8 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
                 decoration: BoxDecoration(
                   color: primaryGold,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: primaryGold.withOpacity(0.3),
-                      blurRadius: 10,
-                    ),
-                  ],
                 ),
-                child: const Icon(Icons.moped, color: Colors.black, size: 30),
+                child: const Icon(Icons.moped, color: Colors.black),
               ),
             ),
           ),
@@ -515,7 +510,6 @@ class _ActiveDeliveryDetailState extends State<ActiveDeliveryDetail> {
               color: Colors.grey,
               fontSize: 9,
               fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
             ),
           ),
           const SizedBox(height: 4),

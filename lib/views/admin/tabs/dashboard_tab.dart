@@ -14,11 +14,18 @@ class DashboardTab extends StatelessWidget {
       stream: service.ordersStream,
       builder: (context, snapshot) {
         final orders = snapshot.data ?? [];
+
         final entregues = orders
             .where((o) => o.status == OrderStatus.delivered)
             .toList();
+        final emAndamento = orders
+            .where((o) => o.status.index < OrderStatus.delivered.index)
+            .toList();
 
-        // CORREÇÃO: SOMA O totalAmount DE CADA PEDIDO CONSOLIDADO
+        final rejeitados = orders
+            .where((o) => o.status == OrderStatus.rejected)
+            .toList();
+
         final faturamento = entregues.fold(
           0.0,
           (sum, o) => sum + o.totalAmount,
@@ -43,9 +50,16 @@ class DashboardTab extends StatelessWidget {
             const SizedBox(height: 16),
             _StatCard(
               "PEDIDOS EM ANDAMENTO",
-              "${orders.length - entregues.length}",
+              "${emAndamento.length}",
               Icons.pending_actions,
               primaryGold,
+            ),
+            const SizedBox(height: 16),
+            _StatCard(
+              "PEDIDOS REJEITADOS",
+              "${rejeitados.length}",
+              Icons.cancel,
+              Colors.redAccent,
             ),
           ],
         );

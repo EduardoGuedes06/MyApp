@@ -225,6 +225,9 @@ class OrderAnalysisPage extends StatelessWidget {
     Order order,
     Color gold,
   ) {
+    if (order.status.index >= 4) return const SizedBox.shrink();
+
+    final bool isDocApproval = order.status == OrderStatus.waitingAdminDoc;
     return Row(
       children: [
         Expanded(
@@ -232,7 +235,7 @@ class OrderAnalysisPage extends StatelessWidget {
             onPressed: () => _confirmarFinal(
               context,
               "REJEITAR PEDIDO",
-              "Tem certeza que deseja cancelar esta operação?",
+              "Deseja cancelar ou barrar este pedido agora?",
               Colors.red,
               () {
                 service.triagemAdminPedido(order.id, false);
@@ -254,21 +257,27 @@ class OrderAnalysisPage extends StatelessWidget {
           child: ElevatedButton(
             onPressed: () => _confirmarFinal(
               context,
-              "APROVAR PEDIDO",
-              "O pagamento foi validado e o pedido será enviado para a logística?",
+              isDocApproval ? "LIBERAR SAÍDA" : "APROVAR PAGAMENTO",
+              isDocApproval
+                  ? "Confirma que o entregador coletou os documentos e pode sair?"
+                  : "Confirmar recebimento do Pix e enviar para a fila de preparo?",
               gold,
               () {
-                service.triagemAdminPedido(order.id, true);
+                if (isDocApproval) {
+                  service.aprovacaoFinalAdmin(order.id);
+                } else {
+                  service.triagemAdminPedido(order.id, true);
+                }
                 Navigator.pop(context);
               },
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: gold,
+              backgroundColor: isDocApproval ? Colors.purpleAccent : gold,
               padding: const EdgeInsets.symmetric(vertical: 15),
             ),
-            child: const Text(
-              "APROVAR",
-              style: TextStyle(
+            child: Text(
+              isDocApproval ? "LIBERAR SAÍDA" : "APROVAR",
+              style: const TextStyle(
                 color: Colors.black,
                 fontWeight: FontWeight.bold,
               ),

@@ -27,14 +27,23 @@ class ReportsTab extends StatelessWidget {
           itemCount: orders.length,
           itemBuilder: (context, index) {
             final o = orders[index];
+            final statusNames = [
+              "PENDENTE PIX",
+              "TRIAGEM ADMIN",
+              "NA FILA",
+              "DOCS PENDENTES",
+              "EM ROTA",
+              "CHEGOU AO LOCAL",
+              "AGUARD. CLIENTE",
+              "ENTREGUE",
+              "REJEITADO",
+            ];
             return Card(
               color: const Color(0xFF1E1E1E),
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 title: Text(
-                  o.items
-                      .map((i) => "${i.quantity}x ${i.product.realName}")
-                      .join(", "),
+                  "PEDIDO #${o.id.split('-').last.substring(0, 5)}",
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
@@ -42,8 +51,15 @@ class ReportsTab extends StatelessWidget {
                   ),
                 ),
                 subtitle: Text(
-                  "Status: ${o.status.name.toUpperCase()} | ${o.createdAt.day}/${o.createdAt.month}",
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
+                  "${statusNames[o.status.index]} | ${o.createdAt.day}/${o.createdAt.month}",
+                  style: TextStyle(
+                    color: o.status == OrderStatus.delivered
+                        ? Colors.green
+                        : (o.status == OrderStatus.rejected
+                              ? Colors.red
+                              : Colors.grey),
+                    fontSize: 11,
+                  ),
                 ),
                 trailing: Text(
                   "R\$ ${o.totalAmount.toStringAsFixed(2)}",

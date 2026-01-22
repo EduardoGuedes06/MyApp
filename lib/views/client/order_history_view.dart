@@ -44,7 +44,7 @@ class OrderHistoryView extends StatelessWidget {
           itemBuilder: (context, index) {
             final order = orders[index];
             bool isOrderActive =
-                order.status != OrderStatus.rejected && !order.userConfirmed;
+                order.status.index < OrderStatus.delivered.index;
 
             if (index == 0 && isOrderActive) {
               return _buildFeaturedOrderCard(
@@ -226,9 +226,7 @@ class OrderHistoryView extends StatelessWidget {
                       ),
                     ),
                   ),
-
-                if (order.status == OrderStatus.inTransit &&
-                    !order.userConfirmed)
+                if (order.status.index >= 5 && order.status.index <= 6)
                   _buildConfirmButton(service, order, gold),
               ],
             ),
@@ -308,7 +306,11 @@ class OrderHistoryView extends StatelessWidget {
   }
 
   Widget _buildConfirmButton(MockService service, Order order, Color gold) {
-    if (order.status != OrderStatus.delivered || order.userConfirmed) {
+    bool mostrarBotao =
+        order.status == OrderStatus.arrived ||
+        order.status == OrderStatus.waitingCustomerConfirmation;
+
+    if (!mostrarBotao) {
       return const SizedBox.shrink();
     }
 
@@ -371,6 +373,7 @@ class OrderHistoryView extends StatelessWidget {
   Widget _buildStatusChip(OrderStatus status, Color gold) {
     Color color = gold;
     String label = "";
+
     switch (status) {
       case OrderStatus.pendingPix:
         label = "AGUARDANDO PIX";
@@ -385,34 +388,43 @@ class OrderHistoryView extends StatelessWidget {
         color = Colors.green;
         break;
       case OrderStatus.waitingAdminDoc:
-        label = "EM ROTA";
+        label = "COLETA CENTRAL";
         color = Colors.purple;
         break;
       case OrderStatus.inTransit:
-        label = "INDO ATÉ VOCÊ";
+        label = "EM ROTA";
         color = Colors.cyan;
+        break;
+      case OrderStatus.arrived:
+        label = "NA SUA PORTA";
+        color = Colors.limeAccent;
+        break;
+      case OrderStatus.waitingCustomerConfirmation:
+        label = "AGUARDANDO VOCÊ";
+        color = gold;
         break;
       case OrderStatus.delivered:
         label = "CONCLUÍDO";
         color = Colors.grey;
         break;
       case OrderStatus.rejected:
-        label = "DEVOLVER PEDIDO";
+        label = "CANCELADO";
         color = Colors.red;
         break;
     }
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20), // Mais arredondado
-        border: Border.all(color: color.withOpacity(0.5), width: 1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.5)),
       ),
       child: Text(
         label,
         style: TextStyle(
           color: color,
-          fontSize: 9,
+          fontSize: 8,
           fontWeight: FontWeight.w900,
           letterSpacing: 0.5,
         ),
@@ -423,39 +435,45 @@ class OrderHistoryView extends StatelessWidget {
   Widget _buildStatusDescription(Order order, {bool isFeatured = false}) {
     String desc = "";
     IconData icon = Icons.info_outline;
+
     switch (order.status) {
       case OrderStatus.pendingPix:
         desc = "Aguardando o pagamento via Pix.";
         icon = Icons.pix;
         break;
       case OrderStatus.waitingAdmin:
-        desc = "Em Análise: Validando seu pagamento.";
-        icon = Icons.verified_user_outlined;
+        desc = "Pagamento recebido. Estamos validando seu pedido.";
+        icon = Icons.timer_outlined;
         break;
       case OrderStatus.waitingSeller:
-        desc = "Preparando: Seu pedido está sendo montado.";
+        desc = "Seu pedido está na fila de preparação.";
         icon = Icons.inventory_2_outlined;
         break;
       case OrderStatus.waitingAdminDoc:
-        desc = "Em Rota: O entregador já coletou seu pacote.";
-        icon = Icons.local_shipping_outlined;
+        desc = "O entregador está coletando o pacote na nossa central.";
+        icon = Icons.hail_outlined;
         break;
       case OrderStatus.inTransit:
-        desc = "Indo até você! O entregador está chegando.";
+        desc = "O entregador está a caminho do seu endereço.";
         icon = Icons.moped_outlined;
         break;
-      case OrderStatus.delivered:
-        if (!order.userConfirmed) {
-          desc =
-              "O entregador informou que chegou! Confirme o recebimento abaixo.";
-          icon = Icons.front_hand_outlined;
-        } else {
-          desc = "Pedido entregue e finalizado com sucesso.";
-          icon = Icons.check_circle_outline;
-        }
+      case OrderStatus.arrived:
+        desc = "O entregador chegou! Prepare o código de segurança.";
+        icon = Icons.pin_drop;
         break;
-      default:
-        desc = "Processando informações...";
+      case OrderStatus.waitingCustomerConfirmation:
+        desc =
+            "Entrega realizada! Por favor, deslize o botão abaixo para confirmar.";
+        icon = Icons.front_hand_outlined;
+        break;
+      case OrderStatus.delivered:
+        desc = "Pedido finalizado com sucesso. Obrigado!";
+        icon = Icons.check_circle_outline;
+        break;
+      case OrderStatus.rejected:
+        desc = "Este pedido foi cancelado ou devolvido.";
+        icon = Icons.cancel_outlined;
+        break;
     }
     return Row(
       children: [

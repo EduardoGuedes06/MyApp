@@ -81,10 +81,19 @@ class _SellerDashboardState extends State<SellerDashboard>
       case 1:
         return StreamBuilder<List<Order>>(
           stream: _service.ordersStream,
+          // ADICIONADO: initialData para carregar o que já existe no JSON
+          initialData: _service.obterTodosPedidosParaAdmin(),
           builder: (context, snapshot) {
             final allOrders = snapshot.data ?? [];
-            final history = allOrders.where((o) => o.sellerId == id).toList();
+            final history = allOrders
+                .where((o) => o.sellerId == id && o.status.index >= 7)
+                .toList();
             history.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+            // CÁLCULO DE RESUMO
+            double ganhosTotais = history
+                .where((o) => o.status == OrderStatus.delivered)
+                .fold(0.0, (prev, element) => prev + element.totalAmount);
 
             if (history.isEmpty) {
               return const Center(
@@ -95,67 +104,55 @@ class _SellerDashboardState extends State<SellerDashboard>
               );
             }
 
-            return ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: history.length,
-              itemBuilder: (context, index) {
-                final order = history[index];
-                Color statusColor = Colors.cyan;
-                String statusText = "EM ROTA";
+            return Column(
+              children: [
+                // NOVO: CARD DE PERFORMANCE
+                _buildPerformanceHeader(history.length, ganhosTotais),
 
-                if (order.status == OrderStatus.rejected) {
-                  statusColor = Colors.red;
-                  statusText = "REJEITADO";
-                } else if (order.userConfirmed) {
-                  statusColor = Colors.green;
-                  statusText = "CONCLUÍDO";
-                } else if (order.sellerConfirmed) {
-                  statusColor = Colors.purpleAccent;
-                  statusText = "AGUARDANDO CLIENTE";
-                }
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: history.length,
+                    itemBuilder: (context, index) {
+                      final order = history[index];
+                      bool isSuccess = order.status == OrderStatus.delivered;
+                      Color statusColor = isSuccess ? Colors.green : Colors.red;
 
-                return Card(
-                  color: surfaceDark,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: statusColor.withOpacity(0.2)),
-                  ),
-                  child: ListTile(
-                    onTap: () => _abrirDetalhes(order),
-                    title: Text(
-                      "PEDIDO #${order.id.split('-').last.substring(0, 5).toUpperCase()}",
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      "Total: R\$ ${order.totalAmount.toStringAsFixed(2)}\n${order.createdAt.day}/${order.createdAt.month} às ${order.createdAt.hour}:${order.createdAt.minute.toString().padLeft(2, '0')}",
-                      style: const TextStyle(color: Colors.grey, fontSize: 11),
-                    ),
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: statusColor.withOpacity(0.5)),
-                      ),
-                      child: Text(
-                        statusText,
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: statusColor,
-                          fontWeight: FontWeight.bold,
+                      return Card(
+                        color: surfaceDark,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: statusColor.withOpacity(0.2)),
                         ),
-                      ),
-                    ),
+                        child: ListTile(
+                          onTap: () =>
+                              _abrirDetalhes(order), // Agora abre o recibo
+                          title: Text(
+                            "PEDIDO #${order.id.split('-').last.substring(0, 5).toUpperCase()}",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          subtitle: Text(
+                            "R\$ ${order.totalAmount.toStringAsFixed(2)} • ${order.createdAt.day}/${order.createdAt.month}",
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 11,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.arrow_forward_ios,
+                            color: statusColor,
+                            size: 14,
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+                ),
+              ],
             );
           },
         );
@@ -168,6 +165,50 @@ class _SellerDashboardState extends State<SellerDashboard>
       default:
         return _buildLogisticsHub(id);
     }
+  }
+
+  Widget _buildPerformanceHeader(int total, double ganhos) {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: primaryGold.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: primaryGold.withOpacity(0.3)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _buildStatItem("CONCLUÍDOS", total.toString()),
+          Container(width: 1, height: 30, color: Colors.white10),
+          _buildStatItem("MEUS GANHOS", "R\$ ${ganhos.toStringAsFixed(2)}"),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatItem(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.grey,
+            fontSize: 9,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            color: primaryGold,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildLogisticsHub(String id) {
@@ -184,15 +225,9 @@ class _SellerDashboardState extends State<SellerDashboard>
                 child: StreamBuilder<List<Order>>(
                   stream: _service.ordersStream,
                   builder: (context, snapshot) {
+                    // Pedidos Disponíveis na Central (Aguardando Entregador)
                     final count = (snapshot.data ?? [])
-                        .where(
-                          (o) =>
-                              o.sellerId == id &&
-                              o.userConfirmed == false &&
-                              (o.status == OrderStatus.waitingAdminDoc ||
-                                  o.status == OrderStatus.inTransit ||
-                                  o.status == OrderStatus.delivered),
-                        )
+                        .where((o) => o.status == OrderStatus.waitingSeller)
                         .length;
                     return Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -211,14 +246,12 @@ class _SellerDashboardState extends State<SellerDashboard>
                 child: StreamBuilder<List<Order>>(
                   stream: _service.ordersStream,
                   builder: (context, snapshot) {
-                    // Conta pedidos em rota OU entregues aguardando cliente
                     final count = (snapshot.data ?? [])
                         .where(
                           (o) =>
-                              (o.status == OrderStatus.waitingAdminDoc ||
-                                  o.status == OrderStatus.inTransit ||
-                                  o.status == OrderStatus.delivered) &&
-                              o.sellerId == id,
+                              o.sellerId == id &&
+                              o.status.index >= 3 &&
+                              o.status.index <= 6,
                         )
                         .length;
                     return Row(
@@ -356,5 +389,78 @@ class _SellerDashboardState extends State<SellerDashboard>
     );
   }
 
-  void _showNotifications(BuildContext context) {}
+  void _showNotifications(BuildContext context) {
+    final notificacoes = _service.obterMinhasNotificacoes();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Column(
+        children: [
+          const SizedBox(height: 15),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white24,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              "NOTIFICAÇÕES",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 2,
+              ),
+            ),
+          ),
+          Expanded(
+            child: notificacoes.isEmpty
+                ? const Center(
+                    child: Text(
+                      "Nenhuma notificação",
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: notificacoes.length,
+                    itemBuilder: (c, i) => ListTile(
+                      leading: const Icon(
+                        Icons.info_outline,
+                        color: Color(0xFFD4AF37),
+                      ),
+                      title: Text(
+                        notificacoes[i]['titulo'],
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: Text(
+                        notificacoes[i]['corpo'],
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 11,
+                        ),
+                      ),
+                      trailing: Text(
+                        notificacoes[i]['hora'],
+                        style: const TextStyle(
+                          color: Colors.white24,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }

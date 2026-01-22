@@ -1,11 +1,13 @@
 enum OrderStatus {
-  pendingPix,
-  waitingAdmin,
-  waitingSeller,
-  waitingAdminDoc,
-  inTransit,
-  delivered,
-  rejected,
+  pendingPix, // 0 - Criado, aguardando pagamento
+  waitingAdmin, // 1 - Pago, aguardando triagem
+  waitingSeller, // 2 - Aprovado, disponível na fila
+  waitingAdminDoc, // 3 - Entregador aceitou, aguarda liberação central
+  inTransit, // 4 - Saiu para entrega (Mapa ativo)
+  arrived, // 5 - Entregador chegou ao local
+  waitingCustomerConfirmation, // 6 - Entregador finalizou sua parte
+  delivered, // 7 - Cliente confirmou (Finalizado)
+  rejected, // 8 - Cancelado / Expirado / Erro de Código
 }
 
 class Product {
@@ -39,11 +41,9 @@ class Order {
   final String userId;
   final List<OrderItem> items;
   final DateTime createdAt;
-  OrderStatus status;
+  OrderStatus status; // Máquina de estados centralizada
   final String userLocation;
   String? sellerId;
-  bool userConfirmed;
-  bool sellerConfirmed;
   bool isReissue;
 
   final String securityCode;
@@ -57,8 +57,6 @@ class Order {
     this.status = OrderStatus.pendingPix,
     required this.userLocation,
     this.sellerId,
-    this.userConfirmed = false,
-    this.sellerConfirmed = false,
     this.isReissue = false,
     required this.securityCode,
     required this.estimatedDelivery,

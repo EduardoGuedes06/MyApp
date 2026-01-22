@@ -27,10 +27,8 @@ class MyActiveOrdersTab extends StatelessWidget {
             .where(
               (o) =>
                   o.sellerId == entregadorId &&
-                  o.userConfirmed == false &&
-                  (o.status == OrderStatus.waitingAdminDoc ||
-                      o.status == OrderStatus.inTransit ||
-                      o.status == OrderStatus.delivered),
+                  o.status.index >= 3 &&
+                  o.status.index <= 6,
             )
             .toList();
 
@@ -49,17 +47,31 @@ class MyActiveOrdersTab extends StatelessWidget {
           itemBuilder: (context, index) {
             final order = myOrders[index];
 
-            String label = "AGUARDANDO LIBERAÇÃO";
-            bool isLocked = true;
+            String label = "VER DETALHES";
+            bool isLocked = false;
             Color? cardColor;
 
-            if (order.status == OrderStatus.delivered) {
-              label = "AGUARDANDO CLIENTE";
-              isLocked = true;
-              cardColor = Colors.blue.withOpacity(0.05);
-            } else if (order.status == OrderStatus.inTransit) {
-              label = "CONFIRMAR ENTREGA";
-              isLocked = false;
+            switch (order.status) {
+              case OrderStatus.waitingAdminDoc:
+                label = "AGUARDANDO LIBERAÇÃO";
+                isLocked = true;
+                break;
+              case OrderStatus.inTransit:
+                label = "EM ROTA (MARCAR CHEGADA)";
+                isLocked = false;
+                break;
+              case OrderStatus.arrived:
+                label = "NO LOCAL (VALIDAR CÓDIGO)";
+                isLocked = false;
+                cardColor = Colors.orange.withOpacity(0.05);
+                break;
+              case OrderStatus.waitingCustomerConfirmation:
+                label = "AGUARDANDO CLIENTE";
+                isLocked = true;
+                cardColor = Colors.blue.withOpacity(0.05);
+                break;
+              default:
+                break;
             }
 
             return GestureDetector(

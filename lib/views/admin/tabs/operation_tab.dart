@@ -78,6 +78,7 @@ class OperationTab extends StatelessWidget {
       initialData: service.obterTodosPedidosParaAdmin(),
       builder: (context, snapshot) {
         final allOrders = snapshot.data ?? [];
+
         final pedidosParaAcao = allOrders
             .where(
               (o) =>
@@ -87,23 +88,10 @@ class OperationTab extends StatelessWidget {
             .toList();
 
         if (pedidosParaAcao.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  "Sem pedidos pendentes.",
-                  style: TextStyle(color: Colors.grey),
-                ),
-                if (allOrders.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    "Total no sistema: ${allOrders.length}\nOcultos: ${allOrders.length - pedidosParaAcao.length}",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white24, fontSize: 10),
-                  ),
-                ],
-              ],
+          return const Center(
+            child: Text(
+              "Sem pedidos pendentes.",
+              style: TextStyle(color: Colors.grey),
             ),
           );
         }
@@ -113,6 +101,7 @@ class OperationTab extends StatelessWidget {
           itemCount: pedidosParaAcao.length,
           itemBuilder: (context, index) {
             final order = pedidosParaAcao[index];
+
             final bool isDocApproval =
                 order.status == OrderStatus.waitingAdminDoc;
 
@@ -121,10 +110,12 @@ class OperationTab extends StatelessWidget {
                   .map((i) => "${i.quantity}x ${i.product.realName}")
                   .join(", "),
               subtitle:
-                  "👤 CLIENTE: ${order.userId}\n💰 VALOR: R\$ ${order.totalAmount.toStringAsFixed(2)}\n📍 STATUS: ${order.status.name.toUpperCase()}",
+                  "👤 ID: ${order.userId}\n"
+                  "💰 VALOR: R\$ ${order.totalAmount.toStringAsFixed(2)}\n"
+                  "📍 ETAPA: ${isDocApproval ? 'PORTARIA (LIBERAR SAÍDA)' : 'TRIAGEM (VALIDAR PIX)'}",
               buttonLabel: isDocApproval
-                  ? "LIBERAÇÃO FINAL"
-                  : "ANALISAR PEDIDO",
+                  ? "LIBERAR ENTREGADOR"
+                  : "ANALISAR PAGAMENTO",
               color: isDocApproval
                   ? Colors.purpleAccent
                   : const Color(0xFFD4AF37),

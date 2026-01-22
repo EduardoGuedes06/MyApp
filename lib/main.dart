@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
-import 'views/login_view.dart'; // Garanta que está chamando o Login
+import 'views/login_view.dart';
+import 'services/notification_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await NotificationService().init();
+
   runApp(
     MaterialApp(
       title: 'BioHearth System',
