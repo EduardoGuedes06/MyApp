@@ -5,7 +5,62 @@ import '../components/order_card.dart';
 
 class AvailableOrdersTab extends StatelessWidget {
   final String entregadorId;
-  const AvailableOrdersTab({super.key, required this.entregadorId});
+  final Function(Order) onPedidoAceito;
+
+  const AvailableOrdersTab({
+    super.key,
+    required this.entregadorId,
+    required this.onPedidoAceito,
+  });
+
+  void _confirmarAceite(
+    BuildContext context,
+    Order order,
+    MockService service,
+  ) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        title: const Text(
+          "ACEITAR ENTREGA?",
+          style: TextStyle(
+            color: Color(0xFFD4AF37),
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          "Ao aceitar, você se compromete a realizar a entrega para ${order.userId}.",
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("CANCELAR", style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD4AF37),
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              service.entregadorSolicitaEntrega(order.id, entregadorId);
+              onPedidoAceito(order);
+            },
+            child: const Text(
+              "ACEITAR AGORA",
+              style: TextStyle(
+                color: Colors.black,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -13,24 +68,15 @@ class AvailableOrdersTab extends StatelessWidget {
 
     return StreamBuilder<List<Order>>(
       stream: service.ordersStream,
-      initialData: service
-          .obterTodosPedidosParaAdmin(), // Carrega dados imediatos
+      initialData: service.obterTodosPedidosParaAdmin(),
       builder: (context, snapshot) {
         final allOrders = snapshot.data ?? [];
         final available = allOrders
             .where((o) => o.status == OrderStatus.waitingSeller)
             .toList();
 
-        // LOG DE DEPURAÇÃO
-        debugPrint(
-          "ENTREGADOR: Disponíveis: ${available.length} | Total no Banco: ${allOrders.length}",
-        );
-
         if (available.isEmpty) {
-          return _buildEmptyState(
-            "Nenhum pedido aguardando entregador.",
-            allOrders.length,
-          );
+          return _buildEmptyState();
         }
 
         return ListView.builder(
@@ -41,8 +87,7 @@ class AvailableOrdersTab extends StatelessWidget {
             return OrderCard(
               order: order,
               buttonLabel: "ACEITAR ENTREGA",
-              onAction: () =>
-                  service.entregadorSolicitaEntrega(order.id, entregadorId),
+              onAction: () => _confirmarAceite(context, order, service),
             );
           },
         );
@@ -50,20 +95,17 @@ class AvailableOrdersTab extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyState(String text, int total) {
-    return Center(
+  Widget _buildEmptyState() {
+    return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.radar, size: 50, color: Colors.white10),
-          const SizedBox(height: 10),
-          Text(text, style: const TextStyle(color: Colors.grey)),
-          if (total > 0)
-            Text(
-              "\nExistem $total pedidos com outros status.",
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white10, fontSize: 10),
-            ),
+          Icon(Icons.radar, size: 50, color: Colors.white10),
+          SizedBox(height: 10),
+          Text(
+            "Nenhum pedido disponível.",
+            style: TextStyle(color: Colors.grey),
+          ),
         ],
       ),
     );

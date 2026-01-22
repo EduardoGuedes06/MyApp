@@ -5,7 +5,13 @@ import '../components/order_card.dart';
 
 class MyActiveOrdersTab extends StatelessWidget {
   final String entregadorId;
-  const MyActiveOrdersTab({super.key, required this.entregadorId});
+  final Function(Order) onPedidoSelecionado;
+
+  const MyActiveOrdersTab({
+    super.key,
+    required this.entregadorId,
+    required this.onPedidoSelecionado,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -17,13 +23,14 @@ class MyActiveOrdersTab extends StatelessWidget {
       builder: (context, snapshot) {
         final allOrders = snapshot.data ?? [];
 
-        // Filtra apenas pedidos vinculados a este entregador que ainda não foram finalizados
         final myOrders = allOrders
             .where(
               (o) =>
+                  o.sellerId == entregadorId &&
+                  o.userConfirmed == false &&
                   (o.status == OrderStatus.waitingAdminDoc ||
-                      o.status == OrderStatus.inTransit) &&
-                  o.sellerId == entregadorId,
+                      o.status == OrderStatus.inTransit ||
+                      o.status == OrderStatus.delivered),
             )
             .toList();
 
@@ -42,17 +49,27 @@ class MyActiveOrdersTab extends StatelessWidget {
           itemBuilder: (context, index) {
             final order = myOrders[index];
 
-            bool canFinalize = order.status == OrderStatus.inTransit;
+            String label = "AGUARDANDO LIBERAÇÃO";
+            bool isLocked = true;
+            Color? cardColor;
 
-            return OrderCard(
-              order: order,
-              buttonLabel: canFinalize
-                  ? "CONFIRMAR ENTREGA"
-                  : "AGUARDANDO LIBERAÇÃO",
-              isLocked: !canFinalize,
-              onAction: canFinalize
-                  ? () => service.finalizarPedido(order.id, false)
-                  : () {},
+            if (order.status == OrderStatus.delivered) {
+              label = "AGUARDANDO CLIENTE";
+              isLocked = true;
+              cardColor = Colors.blue.withOpacity(0.05);
+            } else if (order.status == OrderStatus.inTransit) {
+              label = "CONFIRMAR ENTREGA";
+              isLocked = false;
+            }
+
+            return GestureDetector(
+              onTap: () => onPedidoSelecionado(order),
+              child: OrderCard(
+                order: order,
+                buttonLabel: label,
+                isLocked: isLocked,
+                onAction: () => onPedidoSelecionado(order),
+              ),
             );
           },
         );

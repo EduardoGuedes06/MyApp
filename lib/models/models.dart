@@ -46,6 +46,9 @@ class Order {
   bool sellerConfirmed;
   bool isReissue;
 
+  final String securityCode;
+  final DateTime estimatedDelivery;
+
   Order({
     required this.id,
     required this.userId,
@@ -57,6 +60,8 @@ class Order {
     this.userConfirmed = false,
     this.sellerConfirmed = false,
     this.isReissue = false,
+    required this.securityCode,
+    required this.estimatedDelivery,
   });
 
   double get totalAmount => items.fold(0, (sum, item) => sum + item.total);

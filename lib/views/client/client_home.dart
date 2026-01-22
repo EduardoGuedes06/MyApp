@@ -16,8 +16,8 @@ class _ClientHomeState extends State<ClientHome> {
   final Color darkBg = const Color(0xFF121212);
 
   String _searchQuery = "";
+  String _selectedCategory = "Todos";
 
-  // Seu catálogo completo
   final List<Product> _catalogo = [
     Product(
       id: '1',
@@ -113,18 +113,22 @@ class _ClientHomeState extends State<ClientHome> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredProducts = _catalogo
-        .where(
-          (p) => p.disguisedName.toLowerCase().contains(
-            _searchQuery.toLowerCase(),
-          ),
-        )
-        .toList();
+    final filteredProducts = _catalogo.where((p) {
+      final matchesSearch = p.disguisedName.toLowerCase().contains(
+        _searchQuery.toLowerCase(),
+      );
 
-    // APENAS A COLUNA, SEM SCAFFOLD, SEM FAB
+      if (_selectedCategory == "Todos") return matchesSearch;
+
+      final matchesCategory =
+          p.disguisedName.contains(_selectedCategory) ||
+          p.realName.contains(_selectedCategory);
+
+      return matchesSearch && matchesCategory;
+    }).toList();
+
     return Column(
       children: [
-        // Barra de Pesquisa
         Container(
           color: surfaceDark,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
@@ -170,12 +174,16 @@ class _ClientHomeState extends State<ClientHome> {
                     padding: const EdgeInsets.only(right: 8.0),
                     child: ChoiceChip(
                       label: Text(cat),
-                      selected: cat == "Todos",
-                      onSelected: (_) {},
+                      selected: _selectedCategory == cat,
+                      onSelected: (selected) {
+                        if (selected) setState(() => _selectedCategory = cat);
+                      },
                       selectedColor: primaryGold,
                       backgroundColor: darkBg,
                       labelStyle: TextStyle(
-                        color: cat == "Todos" ? Colors.black : Colors.white,
+                        color: _selectedCategory == cat
+                            ? Colors.black
+                            : Colors.white,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),

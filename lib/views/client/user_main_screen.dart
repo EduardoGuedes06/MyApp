@@ -1,10 +1,10 @@
+import 'package:app/views/shared/SharedProfilePage.dart';
 import 'package:flutter/material.dart';
 import '../../services/mock_service.dart';
 import '../../models/models.dart';
 import 'client_home.dart';
 import 'cart_view.dart';
 import 'order_history_view.dart';
-import 'user_profile_page.dart';
 import 'addresses_view.dart';
 
 class UserMainScreen extends StatefulWidget {
@@ -100,12 +100,15 @@ class _UserMainScreenState extends State<UserMainScreen>
                   children: [
                     Icon(Icons.location_on, color: primaryGold, size: 14),
                     const SizedBox(width: 6),
-                    Text(
-                      displayAddress,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
+                    Flexible(
+                      child: Text(
+                        displayAddress,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -190,7 +193,6 @@ class _UserMainScreenState extends State<UserMainScreen>
               icon: Icon(Icons.home_filled),
               label: "Início",
             ),
-
             BottomNavigationBarItem(
               icon: StreamBuilder<List<Order>>(
                 stream: _service.ordersStream,
@@ -204,21 +206,14 @@ class _UserMainScreenState extends State<UserMainScreen>
                         Positioned(
                           right: -8,
                           top: -5,
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: primaryGold,
-                              shape: BoxShape.circle,
-                            ),
-                            constraints: const BoxConstraints(
-                              minWidth: 16,
-                              minHeight: 16,
-                            ),
+                          child: CircleAvatar(
+                            radius: 8,
+                            backgroundColor: primaryGold,
                             child: Text(
                               "+$count",
                               style: const TextStyle(
                                 color: Colors.black,
-                                fontSize: 9,
+                                fontSize: 8,
                                 fontWeight: FontWeight.bold,
                               ),
                               textAlign: TextAlign.center,
@@ -231,7 +226,6 @@ class _UserMainScreenState extends State<UserMainScreen>
               ),
               label: "Carrinho",
             ),
-
             const BottomNavigationBarItem(
               icon: Icon(Icons.receipt_long),
               label: "Pedidos",

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/mock_service.dart';
-import 'addresses_view.dart';
+import '../client/addresses_view.dart';
 
 class UserProfilePage extends StatelessWidget {
   const UserProfilePage({super.key});

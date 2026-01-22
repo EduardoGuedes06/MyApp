@@ -23,14 +23,13 @@ class _CartViewState extends State<CartView> {
 
   void _removerItem(int index) {
     setState(() {
-      _service.carrinhoTemporario.removeAt(index);
+      final item = _service.carrinhoTemporario[index];
+      final product = item['product'] as Product;
+
+      _service.adicionarAoCarrinho(product, 0);
+
       if (_service.carrinhoTemporario.isEmpty) {
         _service.limparCarrinho();
-      } else {
-        _service.adicionarAoCarrinho(
-          _service.carrinhoTemporario[0]['product'],
-          0,
-        );
       }
     });
   }
@@ -43,7 +42,11 @@ class _CartViewState extends State<CartView> {
     if (enderecos.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Cadastre um endereço antes de finalizar!"),
+          backgroundColor: Colors.orange,
+          content: Text(
+            "Cadastre um endereço antes de finalizar!",
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+          ),
         ),
       );
       return;
@@ -135,14 +138,26 @@ class _CartViewState extends State<CartView> {
                     onDismissed: (_) => _removerItem(index),
                     background: Container(
                       alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 20),
+                      padding: const EdgeInsets.only(right: 25),
                       decoration: BoxDecoration(
-                        color: Colors.redAccent.withOpacity(0.2),
+                        color: Colors.redAccent.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(15),
                       ),
-                      child: const Icon(
-                        Icons.delete_outline,
-                        color: Colors.redAccent,
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.delete_sweep_outlined,
+                            color: Colors.redAccent,
+                          ),
+                          Text(
+                            "Excluir",
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     child: Container(

@@ -67,11 +67,14 @@ class MockService {
               'id': o.id,
               'userId': o.userId,
               'createdAt': o.createdAt.toIso8601String(),
-              'status': o.status.index, // Salva o índice numérico
+              'status': o.status.index,
               'userLocation': o.userLocation,
               'sellerId': o.sellerId,
               'userConfirmed': o.userConfirmed,
               'sellerConfirmed': o.sellerConfirmed,
+              'securityCode': o.securityCode, // NOVO CAMPO
+              'estimatedDelivery': o.estimatedDelivery
+                  .toIso8601String(), // NOVO CAMPO
               'items': o.items
                   .map(
                     (i) => {
@@ -134,7 +137,6 @@ class MockService {
           print("DEBUG: Carregando ${listagemJson.length} pedidos do disco...");
 
           _orders = listagemJson.map((o) {
-            // CONVERSÃO SEGURA DE STATUS (Blindagem contra String ou Int)
             int statusIndex = 0;
             try {
               statusIndex = int.parse(o['status'].toString());
@@ -153,15 +155,20 @@ class MockService {
               sellerId: o['sellerId']?.toString(),
               userConfirmed: o['userConfirmed'] ?? false,
               sellerConfirmed: o['sellerConfirmed'] ?? false,
+              securityCode:
+                  o['securityCode']?.toString() ?? "0000", // NOVO CAMPO
+              estimatedDelivery: o['estimatedDelivery'] != null
+                  ? DateTime.parse(o['estimatedDelivery'])
+                  : DateTime.now().add(
+                      const Duration(minutes: 30),
+                    ), // NOVO CAMPO
               items: (o['items'] as List).map((i) {
                 return OrderItem(
-                  // CONVERSÃO SEGURA DE QUANTIDADE
                   quantity: int.tryParse(i['quantity'].toString()) ?? 1,
                   product: Product(
                     id: i['product']['id'].toString(),
                     realName: i['product']['realName'].toString(),
                     disguisedName: i['product']['disguisedName'].toString(),
-                    // CONVERSÃO SEGURA DE PREÇO (Essencial para não quebrar)
                     price:
                         double.tryParse(i['product']['price'].toString()) ??
                         0.0,
@@ -253,10 +260,17 @@ class MockService {
 
   void criarPedido(String localizacao) {
     if (possuiPedidoAtivo() || _carrinhoTemporario.isEmpty) return;
+
+    final String code = (1000 + (DateTime.now().millisecondsSinceEpoch % 9000))
+        .toString();
+    final DateTime prediction = DateTime.now().add(const Duration(minutes: 30));
+
     _orders.add(
       Order(
         id: "ORD-${DateTime.now().millisecondsSinceEpoch}",
         userId: _usuarioLogadoId ?? "anonimo",
+        securityCode: code,
+        estimatedDelivery: prediction,
         items: _carrinhoTemporario
             .map((i) => OrderItem(product: i['product'], quantity: i['qty']))
             .toList(),
@@ -308,15 +322,19 @@ class MockService {
   void finalizarPedido(String orderId, bool isUser) {
     final index = _orders.indexWhere((o) => o.id == orderId);
     if (index != -1) {
-      if (isUser)
+      if (isUser) {
         _orders[index].userConfirmed = true;
-      else
+      } else {
         _orders[index].sellerConfirmed = true;
+      }
+
       if (_orders[index].userConfirmed && _orders[index].sellerConfirmed) {
         _orders[index].status = OrderStatus.delivered;
-        if (isUser)
+        if (isUser) {
           criarNotificacao("Sucesso!", "Pedido entregue com sucesso.", "check");
+        }
       }
+
       _salvarDadosNoDisco();
       _notificarStreams();
     }

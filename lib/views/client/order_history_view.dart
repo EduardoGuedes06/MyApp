@@ -44,8 +44,7 @@ class OrderHistoryView extends StatelessWidget {
           itemBuilder: (context, index) {
             final order = orders[index];
             bool isOrderActive =
-                order.status != OrderStatus.delivered &&
-                order.status != OrderStatus.rejected;
+                order.status != OrderStatus.rejected && !order.userConfirmed;
 
             if (index == 0 && isOrderActive) {
               return _buildFeaturedOrderCard(
@@ -77,6 +76,8 @@ class OrderHistoryView extends StatelessWidget {
     Color gold,
     Color surface,
   ) {
+    final bool passouDoPrazo = DateTime.now().isAfter(order.estimatedDelivery);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       decoration: BoxDecoration(
@@ -127,14 +128,68 @@ class OrderHistoryView extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      "ID: #${order.id.split('-').last}",
+                      "ID: #${order.id.split('-').last.substring(0, 5)}",
                       style: const TextStyle(color: Colors.grey, fontSize: 12),
                     ),
                     _buildStatusChip(order.status, gold),
                   ],
                 ),
-                const SizedBox(height: 16),
-                // Lista todos os itens do pedido no card de destaque
+                const SizedBox(height: 20),
+
+                if (order.status != OrderStatus.waitingAdmin &&
+                    order.status != OrderStatus.pendingPix)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              "CÓDIGO DE SEGURANÇA",
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              order.securityCode,
+                              style: TextStyle(
+                                color: gold,
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Text(
+                            "PREVISÃO",
+                            style: TextStyle(
+                              color: Colors.grey,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            "${order.estimatedDelivery.hour}:${order.estimatedDelivery.minute.toString().padLeft(2, '0')}",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+
+                const Divider(color: Colors.white10, height: 32),
+
                 ...order.items.map(
                   (item) => Padding(
                     padding: const EdgeInsets.only(bottom: 4),
@@ -142,39 +197,39 @@ class OrderHistoryView extends StatelessWidget {
                       "${item.quantity}x ${item.product.disguisedName}",
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 18,
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  "TOTAL: R\$ ${order.totalAmount.toStringAsFixed(2)}",
-                  style: TextStyle(
-                    color: gold,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                  ),
-                ),
                 const SizedBox(height: 12),
                 _buildStatusDescription(order, isFeatured: true),
-                const Divider(color: Colors.white10, height: 32),
-                if (order.status == OrderStatus.inTransit &&
-                    !order.userConfirmed)
-                  _buildConfirmButton(service, order, gold),
-                if (order.userConfirmed && !order.sellerConfirmed)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8.0),
-                      child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFFD4AF37),
+
+                const SizedBox(height: 20),
+                if (passouDoPrazo && order.status != OrderStatus.delivered)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {},
+                        icon: const Icon(Icons.help_outline, size: 18),
+                        label: const Text("ESTÁ DEMORANDO? PEDIR AJUDA"),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: const BorderSide(color: Colors.redAccent),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                        strokeWidth: 2,
                       ),
                     ),
                   ),
+
+                if (order.status == OrderStatus.inTransit &&
+                    !order.userConfirmed)
+                  _buildConfirmButton(service, order, gold),
               ],
             ),
           ),
@@ -253,23 +308,62 @@ class OrderHistoryView extends StatelessWidget {
   }
 
   Widget _buildConfirmButton(MockService service, Order order, Color gold) {
-    return SizedBox(
+    if (order.status != OrderStatus.delivered || order.userConfirmed) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
       width: double.infinity,
-      height: 50,
-      child: ElevatedButton(
-        onPressed: () => service.finalizarPedido(order.id, true),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: gold,
-          foregroundColor: Colors.black,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+      height: 55,
+      margin: const EdgeInsets.only(top: 15),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Text(
+            "DESLIZE PARA CONFIRMAR RECEBIMENTO",
+            style: TextStyle(
+              color: Colors.white30,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
           ),
-          elevation: 0,
-        ),
-        child: const Text(
-          "CONFIRMAR RECEBIMENTO",
-          style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5),
-        ),
+          Positioned(
+            left: 0,
+            child: Dismissible(
+              key: Key("confirm_user_${order.id}"),
+              direction: DismissDirection.startToEnd,
+              confirmDismiss: (direction) async {
+                service.finalizarPedido(order.id, true);
+                return true;
+              },
+              child: Container(
+                width: 65,
+                height: 55,
+                decoration: BoxDecoration(
+                  color: gold,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: gold.withOpacity(0.3),
+                      blurRadius: 10,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: Colors.black,
+                  size: 28,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -279,7 +373,7 @@ class OrderHistoryView extends StatelessWidget {
     String label = "";
     switch (status) {
       case OrderStatus.pendingPix:
-        label = "PIX PENDENTE";
+        label = "AGUARDANDO PIX";
         color = Colors.orange;
         break;
       case OrderStatus.waitingAdmin:
@@ -287,15 +381,15 @@ class OrderHistoryView extends StatelessWidget {
         color = Colors.blue;
         break;
       case OrderStatus.waitingSeller:
-        label = "APROVADO";
+        label = "PREPARANDO";
         color = Colors.green;
         break;
       case OrderStatus.waitingAdminDoc:
-        label = "PREPARANDO";
+        label = "EM ROTA";
         color = Colors.purple;
         break;
       case OrderStatus.inTransit:
-        label = "A CAMINHO";
+        label = "INDO ATÉ VOCÊ";
         color = Colors.cyan;
         break;
       case OrderStatus.delivered:
@@ -303,16 +397,16 @@ class OrderHistoryView extends StatelessWidget {
         color = Colors.grey;
         break;
       case OrderStatus.rejected:
-        label = "NEGADO";
+        label = "DEVOLVER PEDIDO";
         color = Colors.red;
         break;
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
+        borderRadius: BorderRadius.circular(20), // Mais arredondado
+        border: Border.all(color: color.withOpacity(0.5), width: 1),
       ),
       child: Text(
         label,
@@ -335,27 +429,33 @@ class OrderHistoryView extends StatelessWidget {
         icon = Icons.pix;
         break;
       case OrderStatus.waitingAdmin:
-        desc = "O administrador está validando seu pagamento.";
+        desc = "Em Análise: Validando seu pagamento.";
         icon = Icons.verified_user_outlined;
         break;
       case OrderStatus.waitingSeller:
-        desc = "Buscando o melhor entregador para você.";
-        icon = Icons.moped_outlined;
-        break;
-      case OrderStatus.waitingAdminDoc:
-        desc = "Entregador aceitou! Seu pacote está sendo selado.";
+        desc = "Preparando: Seu pedido está sendo montado.";
         icon = Icons.inventory_2_outlined;
         break;
-      case OrderStatus.inTransit:
-        desc = "O produto já está na rua. Prepare-se para receber.";
+      case OrderStatus.waitingAdminDoc:
+        desc = "Em Rota: O entregador já coletou seu pacote.";
         icon = Icons.local_shipping_outlined;
         break;
+      case OrderStatus.inTransit:
+        desc = "Indo até você! O entregador está chegando.";
+        icon = Icons.moped_outlined;
+        break;
       case OrderStatus.delivered:
-        desc = "Pedido entregue e finalizado.";
-        icon = Icons.check_circle_outline;
+        if (!order.userConfirmed) {
+          desc =
+              "O entregador informou que chegou! Confirme o recebimento abaixo.";
+          icon = Icons.front_hand_outlined;
+        } else {
+          desc = "Pedido entregue e finalizado com sucesso.";
+          icon = Icons.check_circle_outline;
+        }
         break;
       default:
-        desc = "Processando informações do pedido...";
+        desc = "Processando informações...";
     }
     return Row(
       children: [

@@ -55,6 +55,35 @@ class _OrderCardState extends State<OrderCard> {
     final Color primaryGold = const Color(0xFFD4AF37);
     final Color surfaceDark = const Color(0xFF1E1E1E);
 
+    // Lógica para cor e texto do status dinâmico
+    Color statusColor = primaryGold;
+    String statusLabel = "";
+
+    switch (widget.order.status) {
+      case OrderStatus.waitingSeller:
+        statusLabel = "PENDENTE";
+        statusColor = Colors.orange;
+        break;
+      case OrderStatus.waitingAdminDoc:
+        statusLabel = "PREPARANDO";
+        statusColor = Colors.blue;
+        break;
+      case OrderStatus.inTransit:
+        statusLabel = "EM ROTA";
+        statusColor = Colors.cyan;
+        break;
+      case OrderStatus.delivered:
+        statusLabel = "AGUARDANDO CLIENTE";
+        statusColor = Colors.purpleAccent;
+        break;
+      case OrderStatus.rejected:
+        statusLabel = "CANCELADO";
+        statusColor = Colors.red;
+        break;
+      default:
+        statusLabel = "PROCESSANDO";
+    }
+
     return Card(
       color: surfaceDark,
       shape: RoundedRectangleBorder(
@@ -71,12 +100,31 @@ class _OrderCardState extends State<OrderCard> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _buildOrderBadge(primaryGold),
+                // Badge de Status Dinâmico centralizado
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: statusColor.withOpacity(0.3)),
+                  ),
+                  child: Text(
+                    statusLabel,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 8,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
                 _buildTimerDisplay(primaryGold),
               ],
             ),
             const SizedBox(height: 16),
 
-            // LISTA DINÂMICA DE ITENS
             ...widget.order.items.map(
               (item) => Padding(
                 padding: const EdgeInsets.only(bottom: 4),
@@ -117,8 +165,12 @@ class _OrderCardState extends State<OrderCard> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: widget.isLocked
                       ? Colors.white10
-                      : primaryGold,
-                  foregroundColor: Colors.black,
+                      : (widget.order.status == OrderStatus.delivered
+                            ? Colors.blue
+                            : primaryGold), // Cor azul se aguarda cliente
+                  foregroundColor: widget.order.status == OrderStatus.delivered
+                      ? Colors.white
+                      : Colors.black,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
