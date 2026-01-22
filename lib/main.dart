@@ -1,21 +1,28 @@
 import 'package:flutter/material.dart';
 import 'views/login_view.dart';
-import 'services/notification_service.dart';
+import 'services/mock_service.dart';
 
-Future<void> main() async {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await NotificationService().init();
 
-  runApp(
-    MaterialApp(
-      title: 'BioHearth System',
+  final service = MockService();
+
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'BIOHEARTH',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF10B981),
-        useMaterial3: true,
-        brightness: Brightness.light,
+        brightness: Brightness.dark,
+        primaryColor: const Color(0xFFD4AF37),
       ),
       home: const LoginView(),
-    ),
-  );
+    );
+  }
 }

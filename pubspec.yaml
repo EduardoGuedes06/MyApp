@@ -4,36 +4,31 @@ publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.10.7
+  sdk: ">=3.3.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  path_provider: ^2.1.0 
+  path_provider: ^2.1.2
   cupertino_icons: ^1.0.8
-  flutter_local_notifications: ^17.0.0
-  geolocator: ^13.0.0
-  
+  flutter_local_notifications: ^17.1.0
+  geolocator: ^13.0.1
+  permission_handler: ^11.3.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
-  # FERRAMENTA PARA GERAR O ÍCONE AUTOMATICAMENTE
+  flutter_lints: ^3.0.0
   flutter_launcher_icons: ^0.13.1
 
-# CONFIGURAÇÃO DO ÍCONE (A folha dourada)
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
   image_path: "assets/icon.png"
-  adaptive_icon_background: "#121212" # Fundo escuro combinando com o app
+  adaptive_icon_background: "#121212"
   adaptive_icon_foreground: "assets/icon.png"
-
-# ... restante do arquivo acima ...
 
 flutter:
   uses-material-design: true
-
-
   assets:
     - assets/icon.png
